@@ -117,6 +117,43 @@ cmake --build build
 ./build/minotaur
 ```
 
+### Linux and macOS release packages
+
+The local packaging script builds the full iOX
+collection and a separate archive of all ten standalone executables, including
+Gridrunner Classic. It uses the pinned SDL3 source and embeds both SDL3 and the
+game assets. Each archive is accompanied by a SHA-256 checksum.
+
+- **Linux x86-64** can use Ubuntu 22.04 (glibc 2.35) as its build baseline. Extract
+  the `.tar.gz` and run `./minotaur` for the collection or run the game by its
+  executable name from the standalone archive. The games need a desktop with
+  OpenGL 3.3 support.
+- **macOS 13 or later** has separate Apple silicon (`arm64`) and Intel (`x64`)
+  ZIPs. Extract the archive and open the desired `.app` in Finder. Local builds
+  use ad-hoc signatures for testing. Distribution with standard
+  Gatekeeper approval requires Developer ID signing and Apple notarization.
+
+On the target platform, install Ninja and the compiler and Python requirements
+above. On macOS use Apple's Command Line Tools. On Ubuntu install the desktop
+development libraries and virtual display used by the packaging checks.
+
+```sh
+sudo apt-get install build-essential cmake ninja-build python3 libasound2-dev \
+  libpulse-dev libudev-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+  libxi-dev libxfixes-dev libxss-dev libwayland-dev libxkbcommon-dev \
+  libgl1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri xvfb xauth
+```
+
+Use an SDL 3.2.0 source checkout and run the following on each target host.
+The script tests the builds and writes the archives under
+`build-release-archives/`.
+
+```sh
+bash tools/package_desktop.sh /path/to/SDL
+```
+
+### Build dependencies and Android
+
 Python 3.10 or newer generates verified presentation byte includes and creates
 the deterministic game-resource archive for desktop executables. All native
 builds require the Python interpreter; no imaging packages are needed to embed
