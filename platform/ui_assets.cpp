@@ -6,8 +6,8 @@ namespace {
 const unsigned char kInfostandIcon[] = {
 #include "baked_assets/platform/ui_assets/infostand_icon.inc"
 };
-const unsigned char kAboutShelfCover[] = {
-#include "baked_assets/platform/ui_assets/about_shelf_cover.inc"
+const unsigned char kInfostandShelfCovers[] = {
+#include "baked_assets/platform/ui_assets/infostand_shelf_covers.inc"
 };
 const unsigned char kMinorolaBezel[] = {
 #include "baked_assets/platform/ui_assets/minorola_bezel.inc"
@@ -266,8 +266,8 @@ Image fontAtlas() {
 Image infostandIcon() {
     return {kInfostandIcon, sizeof kInfostandIcon};
 }
-Image aboutShelfCover() {
-    return {kAboutShelfCover, sizeof kAboutShelfCover};
+Image infostandShelfCovers() {
+    return {kInfostandShelfCovers, sizeof kInfostandShelfCovers};
 }
 Image minorolaBezel() {
     return {kMinorolaBezel, sizeof kMinorolaBezel};

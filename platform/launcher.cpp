@@ -211,6 +211,9 @@ bool Launcher::init(Host &host, const SurfaceInfo &surface) {
         shutdown();
         return false;
     }
+    const auto covers = ui::infostandShelfCovers();
+    shelfCoversTexture_ = loadTexture(covers.data, covers.size);
+    aboutWood();
     setBuiltinWallpaper(
         settings_ ? std::clamp(std::atoi(settings_->get("global", "wallpaper", "0").c_str()), 0, 3)
                   : 0);
@@ -746,9 +749,9 @@ void Launcher::shutdown() {
     if (aboutWood_)
         glDeleteTextures(1, &aboutWood_);
     aboutWood_ = 0;
-    if (aboutShelfTexture_)
-        glDeleteTextures(1, &aboutShelfTexture_);
-    aboutShelfTexture_ = 0;
+    if (shelfCoversTexture_)
+        glDeleteTextures(1, &shelfCoversTexture_);
+    shelfCoversTexture_ = 0;
     if (newsletterType_)
         glDeleteTextures(1, &newsletterType_);
     newsletterType_ = 0;
@@ -767,7 +770,7 @@ void Launcher::shutdown() {
 void Launcher::abandonGraphics() {
     issueTextures_ = {};
     program_ = vbo_ = white_ = font_ = notesFont_ = dockTexture_ = gridrunnerAtlas_ =
-        minorolaTexture_ = aboutShelfTexture_ = aboutWood_ = newsletterType_ = fiveadayType_ = gridrunnerType_ = 0;
+        minorolaTexture_ = shelfCoversTexture_ = aboutWood_ = newsletterType_ = fiveadayType_ = gridrunnerType_ = 0;
     appTexture_ = appFramebuffer_ = 0;
     for (auto &i : icons_)
         i.texture = 0;

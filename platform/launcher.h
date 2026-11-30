@@ -300,7 +300,7 @@ class Launcher final : public Core {
     std::array<unsigned, 3> systemIcons_{};
     unsigned dockTexture_ = 0;
     unsigned minorolaTexture_ = 0;
-    unsigned aboutShelfTexture_ = 0;
+    unsigned shelfCoversTexture_ = 0;
     unsigned aboutWood_ = 0, newsletterType_ = 0, fiveadayType_ = 0, gridrunnerType_ = 0;
     std::array<unsigned, 2> gridrunnerPreviews_{};
     unsigned gridrunnerAtlas_ = 0;
