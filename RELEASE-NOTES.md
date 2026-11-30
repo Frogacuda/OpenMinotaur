@@ -1,3 +1,22 @@
+# Version 1.0
+
+## Suspend and resume
+
+During active play in the collection, open the iOX menu and choose **Suspend and Exit**.
+The next time you open that game, choose **Resume Suspended Game** to continue your
+run or **Start New Game** to discard it. Each game has one slot. A successful resume
+consumes the slot, so suspend again when you want to save your next stopping point.
+
+## Infostand
+
+All nine games now have illustrated guides in the iOX dock. The shelf icon
+shows the nine covers. Open a guide to read it in portrait or landscape, turn
+pages, and zoom in on screenshots or diagrams. Deflex and Gridrunner include
+retrospectives, and Goat Up 2 includes a guide to the level editor.
+
+The About OpenMinotaur pamphlet is the last item on the shelf. It opens the
+existing scrollable project information and donation link.
+
 # Version 0.9.8
 
 The planned 1.0 feature set is in place. This public beta brings LiveWidgets to
@@ -14,11 +33,11 @@ upright portrait.
 | Game | Widget highlights |
 | --- | --- |
 | Gridrunner | Checkpoint records and progress, recent pickups, radial power-up timers, and run stats |
-| GoatUp | Records, kisses and collected items, gestation and power-up timers, and tower progress |
+| Goat Up | Records, kisses and collected items, gestation and power-up timers, and tower progress |
 | Super Ox Wars | Area bests and targets, polarity, chains, follower timers, and boss approach |
 | Five a Day | Day bests, fruit collection, firepower, formation bonus, score penalty, and run stats |
 | Caverns of Minos | Cavern records, score multiplier breakdown, rescues, landing grades, and mission and par times |
-| GoatUp 2 | Placed objects, minotaurs, tail size, active effects, and the Vindaloo prompt |
+| Goat Up 2 | Placed objects, minotaurs, tail size, active effects, and the Vindaloo prompt |
 | Minotron 2112 | Stage bests, weapon setup, pickups and expiry, extra lives, and beasties |
 | Deflex | Level score and best, shell, chain timer, and bats used and fewest |
 | Minotaur Rescue | Single-player Solar and Deep Space records, rescues, firepower, and losses. Solar also shows sun stability and rescue efficiency. |
@@ -33,7 +52,7 @@ upright portrait.
   animation.
 - The title and launcher share procedural music and menu cues. **Title & iOX
   Audio** offers **Full**, **Cues Only**, and **Off** under **Options → Controls**.
-- LiveSynth scenes extend into available letterboxing. GoatUp, Super Ox Wars,
+- LiveSynth scenes extend into available letterboxing. Goat Up, Super Ox Wars,
   Caverns of Minos, and Minotron use fewer rendering passes.
 
 ## Game fixes
@@ -41,7 +60,7 @@ upright portrait.
 - A fresh tap or button press exits the final star field in the Story of Deflex.
 - The B button no longer exits active Five a Day gameplay. It still works as
   Back in menus.
-- GoatUp 2's Reset option keeps its color cycle while visibly highlighted.
+- Goat Up 2's Reset option keeps its color cycle while visibly highlighted.
 
 The Windows x64 and Android ARM64 collection packages include all nine games.
 Individual-game packages use lean standalone builds. On Android, the collection
@@ -64,7 +83,7 @@ motion, audio or the game image. Set the background and its quality under
 - **Gridrunner** uses ship position to tilt the grid. Power-ups affect its
   colours and brightness, and extra lives trigger a hue shift. Gridrunner
   Classic uses a distinct palette and position-driven effects.
-- **GoatUp** responds to kids, Billy Goat kisses, climbing zones and poison
+- **Goat Up** responds to kids, Billy Goat kisses, climbing zones and poison
   mushrooms.
 - **Super Ox Wars** responds to red and blue scoring, followers and tilt.
   The radial scroll keeps its timing across display shapes.
@@ -72,7 +91,7 @@ motion, audio or the game image. Set the background and its quality under
   the fruit trail, rescues and level completion.
 - **Caverns of Minos** changes its tunnel with each cavern and reacts to camera
   movement, tilt, rescues and level completion.
-- **GoatUp 2** responds to hunger, saturation and invincibility. Collected
+- **Goat Up 2** responds to hunger, saturation and invincibility. Collected
   items briefly take over its sprite trail and keep their game colours.
 - **Deflex** responds to deflector turns, remaining ball shell and the selected
   level. Shader transitions fade between levels.
@@ -85,7 +104,7 @@ motion, audio or the game image. Set the background and its quality under
 - **CRT 1** uses the lighter Consumer S-Video filter. **CRT 2** uses CRT
   Royale. Existing filter and background choices are retained.
 - Menus use title case, and Rotate Controls keeps its explanatory tooltip.
-- Fixed a GoatUp 2 collision bug that prevented fart attacks from damaging
+- Fixed a Goat Up 2 collision bug that prevented fart attacks from damaging
   enemies.
 
 Windows and Android standalone editions launch each game directly. LiveSynth

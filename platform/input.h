@@ -2,10 +2,12 @@
 #pragma once
 #include "core_api.h"
 #include "control_mapping.h"
+#include "controller_prompts.h"
 #include "neon/tilt_calibration.h"
 
 #include <SDL3/SDL.h>
 #include <map>
+#include <optional>
 
 namespace mino {
 
@@ -41,12 +43,9 @@ class Input {
         return pads_;
     }
     int connectedPads() const;
-    struct MenuPrompts {
-        bool connected = false;
-        std::string select, back;
-    };
-    MenuPrompts menuPrompts() const;
+    const ControllerPrompts &menuPrompts(int player = -1) const;
     void setMappings(const std::array<ControlMapping, kMaxPads> &mappings) {
+        cachedPrompts_.fill(std::nullopt);
         mappings_ = mappings;
     }
     const PhysicalPad &physical(int player) const {
@@ -77,6 +76,7 @@ class Input {
     bool sensorSubsystem_ = false;
     SDL_Gamepad *handles_[kMaxPads] = {};
     SDL_JoystickID ids_[kMaxPads] = {};
+    mutable std::array<std::optional<ControllerPrompts>, kMaxPads> cachedPrompts_{};
     int activePad_ = 0;
     PadState pads_[kMaxPads];
     uint32_t prevButtons_[kMaxPads] = {};

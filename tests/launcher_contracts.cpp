@@ -3,6 +3,7 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STB_IMAGE_WRITE_STATIC
 #include "../third_party/stb/stb_image_write.h"
+#include "about_screen.h"
 #include "achievement_catalog.h"
 #include "bundled_assets.h"
 #include "display.h"
@@ -623,7 +624,7 @@ struct LauncherChecks {
         };
         l.returnHome();
         l.frame(1);
-        l.setControllerPrompts(false, "", "");
+        l.setControllerPrompts({false, "", ""});
         REQUIRE(l.footerStatus() == "Exit");
         capture("footer-touch-exit");
         const iox::CanvasTransform footerCanvas(l.layout_, l.surface_.width, l.surface_.height);
@@ -640,14 +641,14 @@ struct LauncherChecks {
         REQUIRE(l.takeRequest().action == Launcher::Action::Quit);
         l.returnHome();
         l.frame(1);
-        l.setControllerPrompts(true, "Cross", "Circle");
+        l.setControllerPrompts({true, "Cross", "Circle"});
         REQUIRE(l.footerStatus().find("Circle: EXIT") != std::string::npos);
         capture("footer-playstation");
-        l.setControllerPrompts(true, "B", "A");
+        l.setControllerPrompts({true, "B", "A"});
         REQUIRE(l.footerStatus().find("A: EXIT") != std::string::npos);
         capture("footer-nintendo");
         REQUIRE(l.hit(l.layout_.width / 2, l.layout_.height - 14) != -2);
-        l.setControllerPrompts(false, "", "");
+        l.setControllerPrompts({false, "", ""});
         REQUIRE(l.footerStatus() == "Exit");
         l.open(Screen::About);
         REQUIRE(l.footerStatus().empty());
@@ -901,7 +902,195 @@ struct LauncherChecks {
 
         click(l, iox::home::about);
         REQUIRE(l.page() == Screen::About);
+        l.setControllerPrompts({true, "A", "B"});
         capture("about");
+        const AboutRackLayout rack(l.layout_);
+        REQUIRE(rack.columns == (portrait ? 3 : 4));
+        REQUIRE(rack.rows == (portrait ? 4 : 3));
+        for (int issue = 0; issue < AboutRackLayout::back; ++issue) {
+            const auto cover = rack.cover(issue);
+            REQUIRE(l.hit(cover.cx(), cover.cy()) == issue);
+        }
+        const auto emptySlot = rack.cover(AboutRackLayout::back);
+        REQUIRE(l.hit(emptySlot.cx(), emptySlot.cy()) == -1);
+        l.key(0, 1, false, false);
+        REQUIRE(l.focus() == rack.columns);
+        l.key(1, 0, false, false);
+        REQUIRE(l.focus() == rack.columns + 1);
+        click(l, AboutRackLayout::firstGame + 1);
+        REQUIRE(l.page() == Screen::Guide && l.aboutScreen_.guide == 1);
+        l.frame(.4);
+        REQUIRE(l.readingIssue() && l.issueTextures_[1][0] && !l.visibleControl(1));
+        capture("about-manual");
+        const auto fitted = l.issuePageRect();
+        REQUIRE(fitted.w <= l.layout_.width + .01f && fitted.h <= rack.shelves.h + .01f);
+        const auto finger = [&](TouchPhase phase, uint32_t id, float x, float y) {
+            l.touch({phase, id, x * footerCanvas.scaleX, y * footerCanvas.scaleY});
+        };
+        const float cx = fitted.cx(), cy = fitted.cy();
+        for (int tap = 0; tap < 4; ++tap) {
+            finger(TouchPhase::Down, 9, cx, cy);
+            finger(TouchPhase::Up, 9, cx, cy);
+            if (tap == 1) {
+                REQUIRE(l.magazine_.targetZoom == 2);
+                l.frame(.03);
+                REQUIRE(l.magazine_.zoom > 1 && l.magazine_.zoom < 2);
+                l.frame(.4);
+                REQUIRE(l.magazine_.zoom == 2);
+                PadState stick{};
+                stick.connected = true;
+                stick.ry = .8f;
+                l.pads(&stick, 1);
+                l.frame(.03);
+                REQUIRE(l.magazine_.panY < 0 && l.magazine_.current == 0);
+                l.pads(nullptr, 0);
+            }
+        }
+        l.frame(.4);
+        REQUIRE(l.magazine_.zoom == 1);
+        finger(TouchPhase::Down, 10, cx - 20, cy);
+        finger(TouchPhase::Down, 11, cx + 20, cy);
+        finger(TouchPhase::Move, 11, cx + 100, cy);
+        REQUIRE(l.magazine_.zoom > 2.9f);
+        finger(TouchPhase::Up, 11, cx + 100, cy);
+        const float oldPan = l.magazine_.panY;
+        finger(TouchPhase::Move, 10, cx - 20, cy + 25);
+        REQUIRE(l.magazine_.panY > oldPan);
+        finger(TouchPhase::Up, 10, cx - 20, cy + 25);
+        for (int i = 1; i < l.issuePageCount(); ++i) {
+            click(l, 2);
+            REQUIRE(l.magazine_.current == i && l.issueTextures_[1][i] && l.magazine_.zoom == 1);
+            l.frame(.4);
+            if (i == 3) capture("about-touch-page");
+            if (i == 4) {
+                ControllerPrompts ps{true, "Cross", "Circle"};
+                ps.face = {"Cross", "Circle", "Square", "Triangle"};
+                ps.aim = ps.face;
+                ps.top = {"L2", "R2", "L1", "R1"};
+                ps.pause = ps.start = "Options";
+                ps.system = "Create";
+                l.setControllerPrompts(ps);
+                capture("about-controller-playstation");
+            }
+        }
+        REQUIRE(!l.visibleControl(2));
+        l.key(-1, 0, false, false);
+        REQUIRE(l.magazine_.current == l.issuePageCount() - 2);
+        click(l, 0);
+        REQUIRE(l.page() == Screen::About && l.focus() == AboutRackLayout::firstGame + 1);
+        click(l, AboutRackLayout::firstGame);
+        REQUIRE(l.readingIssue() && l.issuePageCount() == 11 && l.magazine_.current == 0);
+        REQUIRE(l.issueTexture(0, 0) && l.issueTexture(0, 0) != l.issueTexture(1, 0));
+        l.frame(.4);
+        capture("rescue-cover");
+        REQUIRE(!l.visibleControl(1));
+        for (int i = 1; i < l.issuePageCount(); ++i) {
+            click(l, 2);
+            REQUIRE(l.magazine_.current == i && l.issueTextures_[0][i]);
+            l.frame(.4);
+            if (i == 3) capture("rescue-controller");
+            if (i == 4) capture("rescue-modes");
+        }
+        REQUIRE(!l.visibleControl(2));
+        l.key(-1, 0, false, false);
+        REQUIRE(l.magazine_.current == 9);
+        click(l, 0);
+        REQUIRE(l.page() == Screen::About && l.focus() == AboutRackLayout::firstGame);
+        click(l, AboutRackLayout::firstGame + 2);
+        REQUIRE(l.readingIssue() && l.issuePageCount() == 13);
+        l.frame(.4);
+        for (int i = 1; i < l.issuePageCount(); ++i) {
+            click(l, 2);
+            l.frame(.4);
+            REQUIRE(l.magazine_.current == i && l.issueTextures_[2][i]);
+            if (i == 3) capture("deflex-controller");
+        }
+        REQUIRE(!l.visibleControl(2));
+        click(l, 0);
+        click(l, AboutRackLayout::firstGame + 3);
+        REQUIRE(l.readingIssue() && l.issuePageCount() == 6 && l.issueTextures_[3][0]);
+        l.frame(.4);
+        for (int i = 1; i < l.issuePageCount(); ++i) {
+            click(l, 2);
+            l.frame(.4);
+            REQUIRE(l.magazine_.current == i && l.issueTextures_[3][i]);
+            if (i == 3) capture("goat-up-controller");
+        }
+        REQUIRE(!l.visibleControl(2));
+        click(l, 0);
+        REQUIRE(l.page() == Screen::About && l.focus() == AboutRackLayout::firstGame + 3);
+        click(l, AboutRackLayout::firstGame + 4);
+        REQUIRE(l.readingIssue() && l.issuePageCount() == 5);
+        ControllerPrompts minosPad;
+        minosPad.connected = true;
+        minosPad.select = minosPad.aim[0] = "Cross";
+        minosPad.back = "Circle";
+        minosPad.top = {"L2", "R2", "L1", "R1"};
+        l.setControllerPrompts(minosPad);
+        l.frame(.4);
+        capture("minos-cover");
+        for (int i = 1; i < 5; ++i) {
+            click(l, 2);
+            l.frame(.4);
+            REQUIRE(l.magazine_.current == i && l.issueTextures_[4][i]);
+            if (i == 3) capture("minos-controller");
+        }
+        REQUIRE(!l.visibleControl(2));
+        click(l, 0);
+        click(l, AboutRackLayout::firstGame + 5);
+        REQUIRE(l.readingIssue() && l.issuePageCount() == 10);
+        l.frame(.4);
+        capture("gridrunner-issue-cover");
+        for (int i = 1; i < 10; ++i) {
+            click(l, 2);
+            l.frame(.4);
+            REQUIRE(l.magazine_.current == i && l.issueTextures_[5][i]);
+            if (i == 2) capture("gridrunner-controller");
+            if (i == 6) capture("gridrunner-retrospective");
+        }
+        REQUIRE(!l.visibleControl(2));
+        click(l, 0);
+        for (int guide : {7, 8}) {
+            const int slot = AboutRackLayout::firstGame + guide;
+            click(l, slot);
+            l.frame(.4);
+            REQUIRE(l.readingIssue() && l.issuePageCount() == (guide == 7 ? 9 : 11));
+            REQUIRE(l.issueTextures_[guide][0]);
+            capture(guide == 7 ? "superoxwars-cover" : "goatup2-cover");
+            for (int i = 1; i < l.issuePageCount(); ++i) {
+                click(l, 2);
+                l.frame(.4);
+                REQUIRE(l.magazine_.current == i && l.issueTextures_[guide][i]);
+                if (i == 1) capture(guide == 7 ? "superoxwars-opener" : "goatup2-opener");
+            }
+            REQUIRE(!l.visibleControl(2));
+            click(l, 0);
+            REQUIRE(l.page() == Screen::About && l.focus() == slot);
+        }
+        REQUIRE(AboutRackLayout::about == AboutRackLayout::back - 1);
+        click(l, AboutRackLayout::firstGame + 6);
+        REQUIRE(l.readingIssue() && l.issuePageCount() == 8);
+        ControllerPrompts bookletPad;
+        bookletPad.connected = true;
+        bookletPad.pause = "Options";
+        bookletPad.select = "Cross";
+        l.setControllerPrompts(bookletPad);
+        l.frame(.4);
+        for (int i = 1; i < l.issuePageCount(); ++i) {
+            click(l, 2);
+            l.frame(.4);
+            REQUIRE(l.magazine_.current == i && l.issueTextures_[6][i]);
+            if (i == 3 || i == 4) {
+                capture(i == 3 ? "fiveaday-controller" : "fiveaday-days");
+                REQUIRE(l.fiveadayType_);
+            }
+        }
+        REQUIRE(!l.visibleControl(2));
+        click(l, 0);
+        l.setControllerPrompts({});
+        click(l, AboutRackLayout::about);
+        REQUIRE(l.page() == Screen::AboutInfo);
+        capture("about-info");
         PadState analog{};
         analog.connected = true;
         analog.ly = .5f;
@@ -925,7 +1114,9 @@ struct LauncherChecks {
         REQUIRE(l.focus() == iox::about::donate);
         l.showMessage("Link", "Unavailable");
         l.back();
-        REQUIRE(l.page() == Screen::About && l.focus() == iox::about::donate);
+        REQUIRE(l.page() == Screen::AboutInfo && l.focus() == iox::about::donate);
+        l.back();
+        REQUIRE(l.page() == Screen::About && l.focus() == AboutRackLayout::about);
         l.back();
         REQUIRE(l.page() == Screen::Home && l.focus() == iox::home::about);
         settle(l);

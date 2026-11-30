@@ -1,5 +1,7 @@
 # OpenMinotaur
 
+![The Minotaur Project — Llamasoft iOS Archives](docs/images/title-banner.png)
+
 OpenMinotaur is a free, open-source preservation and documentation project supporting
 the nine titles released by Llamasoft for iOS and subsequently de-listed. This project
 aims to lift the burden of ongoing support for these titles by reconstructing them as
@@ -10,7 +12,7 @@ launcher.
 The original games and their assets are copyright Llamasoft Ltd, 2011-2013 and are
 included here with explicit permission from the author. The project's software license
 applies to this project's original features, and does not imply broader permission on
-behalf the original author.
+behalf of the original author.
 
 There are three main components of OpenMinotaur:
 
@@ -21,12 +23,14 @@ The Minotaur Project consisted of nine original titles:
 - Minotaur Rescue
 - Minotron 2112
 - Deflex
-- GoatUp
+- Goat Up
 - Caverns of Minos
 - Gridrunner
 - Five a Day
 - Super Ox Wars
-- GoatUp 2
+- Goat Up 2
+
+[![Gameplay from all nine original Minotaur Project games in their native aspect ratios](docs/images/nine-games.png)](docs/images/nine-games.png)
 
 These games were reconstructed in native C++ from the original iOS releases,
 with Android ports consulted where they helped identify missing function names.
@@ -48,11 +52,18 @@ games and an attractive GUI to explore them. iOX features:
 - LiveSynth Bezels: Custom light synths that respond to your gameplay.
 - LiveWidgets: Bezel overlays with live gameplay stats in all nine titles.
 - In-game iOX menu for Display and Control settings.
+- Infostand with illustrated guides for all nine games.
 
 The iOX interface pays homage to the skeuomorphic design of the early 2010s, a cheeky
 parody that runs on a fictional Minorola device. It features smooth animations and
 transitions, an "app" for tracking achievements, settings menus, and informational
 screens. Menu sounds shift to harmonize with the ambient music patterns.
+
+<p>
+  <a href="docs/images/iox-home.png"><img src="docs/images/iox-home.png" width="32%" alt="iOX home screen with all nine games and the app dock"></a>
+  <a href="docs/images/iox-achievements.png"><img src="docs/images/iox-achievements.png" width="32%" alt="The iOX Achievements app showing the Minotaur Rescue checklist"></a>
+  <a href="docs/images/iox-infostand.png"><img src="docs/images/iox-infostand.png" width="32%" alt="The iOX Infostand with illustrated game guides on a bookshelf"></a>
+</p>
 
 The LiveSynth feature makes use of a light synth engine adapted, in part, from shaders
 used in Neon Engine titles from around the same time. Each game has a custom scene
@@ -65,6 +76,8 @@ and progress toward achievements. They are principally vector objects, drawn wit
 own vector beam simulation, and cached to raster at runtime for performance reasons.
 Widgets are stored using WidgetML for responsive placement and clear semantics.
 
+[![Gridrunner in 16:9 with a LiveSynth bezel and LiveWidgets showing gameplay stats](docs/images/gridrunner-livesynth-livewidgets.png)](docs/images/gridrunner-livesynth-livewidgets.png)
+
 ### Development
 
 A long-term goal for the project is to support not only the porting and playing of
@@ -76,12 +89,13 @@ building an SDK to support further development of games with this engine.
 In addition, I will be sharing tools used in the creation of LiveSynth and
 LiveWidgets for any developers who wish to use these features in their own projects.
 
-Version 0.9.8 is the public beta. The planned 1.0 feature set is in place.
-See the [release notes](RELEASE-NOTES.md) for changes since 0.9.5.
+Version 1.0 includes the nine Infostand
+guides and supports suspending an active run across app restarts.
+See the [release notes](RELEASE-NOTES.md) for changes in 1.0 and earlier versions.
 
 ## Build
 
-Install CMake 3.20+, Python 3 and a C++17 compiler. Supply SDL3 through an
+Install CMake 3.20+, Python 3.10+ and a C++17 compiler. Supply SDL3 through an
 installed CMake package, a source checkout at `third_party/SDL3`, or
 `-DSDL3_SOURCE_DIR=/path/to/SDL3`.
 
@@ -245,6 +259,15 @@ Settings, scores, achievements and saves use SDL's per-user application folder.
 directly. Game IDs are `minorescue`, `minotron`, `goatup`, `minos`, `gridrunner`,
 `gridrunner-classic`, `fiveaday`, `superoxwars`, `deflex` and `goatup2`.
 
+### Reading the guides
+
+Open **Infostand** from the iOX dock and select a cover. On a controller, press
+left or right to turn pages, press the confirm button to zoom, and use the right
+stick to pan the enlarged page. On a touchscreen, tap the page arrows to turn,
+double-tap or pinch to zoom, and drag to pan. **Shelf** returns to the guides.
+The red **About OpenMinotaur** pamphlet at the end opens the scrollable project
+information and donation link.
+
 ## Source layout
 
 | Location | Responsibility |
@@ -320,7 +343,7 @@ thrust control. Its pause menu offers phone, tablet and mirrored-tablet touch
 layouts, touch disabling when a controller is connected, and a tilt toggle when
 both tilt and a controller are available. A single visible toggle is centered.
 Controller remapping includes both triggers and Start. View / Select opens the
-in-game iOX menu. GoatUp 2 touch controls retain their movement/jump
+in-game iOX menu. Goat Up 2 touch controls retain their movement/jump
 roles until release and adjust their floating origin only for real return strokes,
 preventing a stationary or jittering hold from fading to zero movement.
 

@@ -21,7 +21,7 @@
 
 namespace mino {
 namespace {
-const CoreInfo Info = {"goatup", "GoatUp", 320, 480, .75f, .75f, "goat.png"};
+const CoreInfo Info = {"goatup", "Goat Up", 320, 480, .75f, .75f, "goat.png"};
 class GoatUpCore final : public Core {
     friend struct GoatUpTouchChecks;
     mino::StartupScreen startup_;

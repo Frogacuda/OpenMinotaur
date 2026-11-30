@@ -146,7 +146,7 @@ std::vector<Launcher::OptionRow> Launcher::optionRows() const {
         rows.push_back({"Remap Controls",
                         "Choose Player...",
                         "Choose a player, then assign the D-pad, face buttons, sticks, triggers, "
-                        "Start and Select. Release each input between prompts.",
+                        "pause and back actions. Release each input between prompts.",
                         "remap",
                         {}});
         rows.push_back(
@@ -493,8 +493,13 @@ void Launcher::drawOptions() {
         text(std::to_string(std::min(mappingScreen_.step + 1, ControlMapping::Count)) + " / " +
                  std::to_string(ControlMapping::Count),
              width / 2, top + 79, 18, valueInk);
-        text(mappingScreen_.release
-                 ? "Release all controls"
+        text(mappingScreen_.release ? "Release all controls"
+             : mappingScreen_.step >= 4 && mappingScreen_.step < 8
+                 ? prompts_.face[mappingScreen_.step - 4]
+             : mappingScreen_.step == 16 || mappingScreen_.step == 17
+                 ? prompts_.top[mappingScreen_.step - 16]
+             : mappingScreen_.step == 18
+                 ? prompts_.start
                  : kMappingPrompts[std::min(mappingScreen_.step, ControlMapping::Count - 1)],
              width / 2, top + 114, 24, ink, true, true);
         const float cx = width / 2, cy = top + 201;
@@ -525,14 +530,15 @@ void Launcher::drawOptions() {
                 rect(r, i == active ? Colour{0, .61f, 1} : Colour{.86f, .89f, .93f},
                      i == active ? Colour{0, .28f, .84f} : Colour{.65f, .72f, .82f}, true);
                 text(direction ? labels[i]
-                     : i == 0  ? "TOP"
-                     : i == 1  ? "RIGHT"
-                     : i == 2  ? "BOTTOM"
-                               : "LEFT",
+                               : prompts_.face[i == 0   ? 3
+                                               : i == 1 ? 1
+                                               : i == 2 ? 0
+                                                        : 2],
                      x, y - 7, 11, i == active ? white : valueInk);
             }
         } else {
-            const char *extra[] = {"LT", "RT", "START", "SELECT"};
+            const std::string extra[] = {prompts_.top[0], prompts_.top[1], prompts_.start,
+                                         "Back action"};
             for (int i = 0; i < 4; ++i) {
                 const float x = cx + (i % 2 ? 72 : -72), y = cy + (i / 2 ? 30 : -30);
                 const bool selected = i == step - 16;

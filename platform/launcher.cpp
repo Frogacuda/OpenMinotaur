@@ -6,9 +6,7 @@
 #include "bundled_assets.h"
 #include "game_catalog.h"
 #include "ui_assets.h"
-#include "build_info.h"
 #include "gridrunner_choices.h"
-#include "about_screen.h"
 #include "game_preview.h"
 #ifdef MINO_LIVE_WIDGETS_OPTION
 #include "in_game_menu.h"
@@ -403,25 +401,8 @@ void Launcher::refresh() {
             // Glass is applied by icon(), identically to the other dock icons.
             systemIcons_[i] = makeTexture(side, side, pixels.data());
         } else {
-            std::vector<uint8_t> bytes;
-            if (!readBundledAsset("deflex", "Default-LandscapeLeft.png", bytes))
-                continue;
-            int width = 0, height = 0, channels = 0;
-            auto *pixels = stbi_load_from_memory(bytes.data(), int(bytes.size()), &width, &height,
-                                                 &channels, 4);
-            if (!pixels)
-                continue;
-            // Crop only the original sheep and its blue rim, above the wordmark.
-            const int left = width * 361 / 1024, top = height * 148 / 768;
-            const int side = std::min({width * 272 / 1024, width - left, height - top});
-            if (side > 0) {
-                std::vector<uint8_t> crop(size_t(side) * side * 4);
-                for (int row = 0; row < side; ++row)
-                    std::copy_n(pixels + (size_t(top + row) * width + left) * 4, side * 4,
-                                crop.data() + size_t(row) * side * 4);
-                systemIcons_[i] = makeTexture(side, side, crop.data());
-            }
-            stbi_image_free(pixels);
+            const auto image = ui::infostandIcon();
+            systemIcons_[i] = loadTexture(image.data, image.size);
         }
     }
 }
@@ -463,7 +444,7 @@ void Launcher::drawHomeIcons() {
         const char *label = game      ? game->label1
                             : i == 9  ? "Settings"
                             : i == 10 ? "Achievements"
-                                      : "About";
+                                      : "Infostand";
         text(label, r.cx(), artTop + 83, i == 10 ? 13.f : 16.f, {1, 1, 1}, true, true,
              TextEffect::SoftShadow);
         if (game && game->label2[0])
@@ -555,22 +536,35 @@ std::string Launcher::footerStatus() const {
     const bool optionsPage = iox::isOptionsScreen(page());
     if (notesPage() && !controllerPresent_)
         return "";
-    if (!optionsPage && !controllerPresent_)
-        return page() == Page::Home ? "Exit" : page() == Page::About ? "" : "Back";
-    const std::string back = backLabel_ + (page() == Page::Home ? ": EXIT" : ": BACK");
-    std::string status = selectLabel_ + ": SELECT   " + back;
+    if (!optionsPage && !controllerPresent_) {
+        if (page() == Page::About || readingAbout())
+            return "";
+        return page() == Page::Home ? "Exit" : "Back";
+    }
+    const std::string back = prompts_.back + (page() == Page::Home ? ": EXIT" : ": BACK");
+    std::string status = prompts_.select + ": SELECT   " + back;
+    const auto &scroll = prompts_.scrollDirections;
     if (notesPage())
-        status = controllerPresent_ ? "STICK: SCROLL   " + selectLabel_ + ": SELECT   " + back : "";
-    if (page() == Page::About && focus() == 0)
-        status = "UP/DOWN: SCROLL   RIGHT: DONATE   " + back;
+        status = controllerPresent_ ? (scroll.empty() ? std::string("STICK") : scroll) +
+                                          ": SCROLL   " + prompts_.select + ": SELECT   " + back
+                                    : "";
+    if (page() == Page::About)
+        status = prompts_.select + ": OPEN   " + back;
+    if (readingIssue()) {
+        const auto &directions = prompts_.pageDirections;
+        return (directions.empty() ? std::string("LEFT/RIGHT") : directions) + ": PAGE   " +
+               prompts_.select + ": ZOOM   " + back;
+    }
+    if (readingAbout() && focus() == iox::about::body)
+        status = (scroll.empty() ? std::string("UP/DOWN") : scroll) + ": SCROLL   " + back;
     if (page() == Page::Home && navigation_.homeFocus() < 9) {
         const auto &icon = icons_[size_t(navigation_.homeFocus())];
         status = !icon.playable    ? "NOT AVAILABLE IN THIS BUILD"
                  : !icon.installed ? "RESOURCES UNAVAILABLE"
-                                   : selectLabel_ + ": PLAY   " + back;
+                                   : prompts_.select + ": PLAY   " + back;
         if (icon.playable && icon.installed &&
             std::string(kGameCatalog[size_t(navigation_.homeFocus())].id) == "gridrunner")
-            status = selectLabel_ + ": PLAY GRIDRUNNER   " + back;
+            status = prompts_.select + ": PLAY GRIDRUNNER   " + back;
     }
     if (optionsPage) {
         if (page() == Page::Options) {
@@ -578,7 +572,7 @@ std::string Launcher::footerStatus() const {
             int i = focus() - iox::options::firstRow;
             status = i >= 0 && i < int(rows.size()) ? rows[size_t(i)].tip
                      : focus() == 2                 ? "Return to iOX."
-                     : controllerPresent_ ? "Select a category. Click or press " + selectLabel_ +
+                     : controllerPresent_ ? "Select a category. Click or press " + prompts_.select +
                                                 " to cycle each option."
                                           : "Select a category. Click or tap to cycle each option.";
         } else if (page() == Page::Wallpapers)
@@ -587,7 +581,7 @@ std::string Launcher::footerStatus() const {
             status = "Choose player 1-4. Connect that player's controller before starting.";
         else
             status = "Use any button, trigger or stick direction. Release between prompts. Cancel, "
-                     "Escape or hold Start + Back to discard.";
+                     "Escape or hold " + prompts_.start + " and " + prompts_.system + " to discard.";
     }
     return status;
 }
@@ -636,20 +630,19 @@ void Launcher::frame(double dt) {
                           reinterpret_cast<void *>(offsetof(Vertex, u)));
     glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex),
                           reinterpret_cast<void *>(offsetof(Vertex, r)));
-    if (page() == Page::About && !inputBlocked() && aboutAxis_ != 0) {
-        prepareAbout();
-        const float end = std::max(0.f, aboutScreen_.height - AboutLayout(layout_).body.h);
-        if (focus() == iox::about::body) {
-            const float next =
-                aboutScreen_.scroll + aboutAxis_ * 280.f * float(std::clamp(dt, 0.0, .05));
-            if (aboutAxis_ > 0 && aboutScreen_.scroll >= end)
-                focus() = iox::about::donate;
-            else if (aboutAxis_ < 0 && aboutScreen_.scroll <= 0)
-                focus() = iox::about::back;
-            aboutScreen_.scroll = std::clamp(next, 0.f, end);
-        } else if ((focus() == iox::about::donate && aboutAxis_ < 0) ||
-                   (focus() == iox::about::back && aboutAxis_ > 0))
-            focus() = iox::about::body;
+    if (readingIssue()) {
+        const float step = float(std::clamp(dt, 0.0, .4));
+        magazine_.opening = std::min(1.f, magazine_.opening + step * 3.2f);
+        magazine_.turn = std::min(1.f, magazine_.turn + step * 4.f);
+        animateIssue(step);
+    }
+    if (!readingIssue() && readingAbout() && !inputBlocked() && aboutAxis_ != 0) {
+        const int direction = aboutAxis_ > 0 ? 1 : -1;
+        const float previous = aboutScroll();
+        if (focus() == iox::about::body)
+            scrollAbout(aboutAxis_ * 280.f * float(std::clamp(dt, 0.0, .05)));
+        if (aboutScroll() == previous)
+            moveAbout(0, direction);
     }
     if (notesPage() && !inputBlocked() && noteAxis_ != 0 && focus() == 0) {
         prepareAchievements();
@@ -747,6 +740,24 @@ void Launcher::shutdown() {
         glDeleteTextures(1, &dockTexture_);
     if (minorolaTexture_)
         glDeleteTextures(1, &minorolaTexture_);
+    for (auto &issue : issueTextures_)
+        glDeleteTextures(static_cast<int>(issue.size()), issue.data());
+    issueTextures_ = {};
+    if (aboutWood_)
+        glDeleteTextures(1, &aboutWood_);
+    aboutWood_ = 0;
+    if (aboutShelfTexture_)
+        glDeleteTextures(1, &aboutShelfTexture_);
+    aboutShelfTexture_ = 0;
+    if (newsletterType_)
+        glDeleteTextures(1, &newsletterType_);
+    newsletterType_ = 0;
+    if (fiveadayType_)
+        glDeleteTextures(1, &fiveadayType_);
+    fiveadayType_ = 0;
+    if (gridrunnerType_)
+        glDeleteTextures(1, &gridrunnerType_);
+    gridrunnerType_ = 0;
     if (vbo_)
         glDeleteBuffers(1, &vbo_);
     if (program_)
@@ -754,8 +765,9 @@ void Launcher::shutdown() {
     font_ = white_ = dockTexture_ = minorolaTexture_ = vbo_ = program_ = 0;
 }
 void Launcher::abandonGraphics() {
+    issueTextures_ = {};
     program_ = vbo_ = white_ = font_ = notesFont_ = dockTexture_ = gridrunnerAtlas_ =
-        minorolaTexture_ = 0;
+        minorolaTexture_ = aboutShelfTexture_ = aboutWood_ = newsletterType_ = fiveadayType_ = gridrunnerType_ = 0;
     appTexture_ = appFramebuffer_ = 0;
     for (auto &i : icons_)
         i.texture = 0;

@@ -54,9 +54,18 @@ full desktop set. Android selects one game with `-PstandaloneGame=GAME`.
 
 - Launch from a clean directory without loose assets. Confirm that the bundled
   resources load and the launcher contains only the supported game entries.
+- Open Infostand in portrait and landscape. Check the nine covers on the dock icon,
+  turn to the last page of each guide, and return to its shelf slot. Check
+  right-stick panning while zoomed and pinch zoom on a touchscreen. Open the
+  About pamphlet and verify its text scrolls and its donation button is reachable.
 - Open every game, including Gridrunner Classic. Check loading artwork, gameplay,
   sound, pause/resume, return to the title and return to iOX. Exercise controller
   navigation and touch or mouse input where applicable.
+- During active play, choose **Suspend and Exit**, close the collection, and
+  relaunch the same game. Confirm **Resume Suspended Game** returns to the saved
+  position and consumes the slot. Suspend again and test **Start New Game**.
+  The `check.suspend-run-menu.*` tests exercise the write and restore steps in
+  separate processes for each supported game, including both Gridrunner modes.
 - In Minotron, check level/player/mode selection, death/restart, rescues, spread
   and reflective shots, and normal level completion. In Rescue, check solar,
   deep-space and tank/jet modes.

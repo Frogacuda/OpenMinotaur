@@ -105,6 +105,7 @@ void Input::addPad(SDL_JoystickID id) {
         handles_[i] = SDL_OpenGamepad(id);
         if (!handles_[i])
             return;
+        cachedPrompts_[i].reset();
         ids_[i] = id;
         prevButtons_[i] = pendingReleased_[i] = 0;
         pads_[i] = PadState{};
@@ -134,22 +135,32 @@ int Input::connectedPads() const {
     return n;
 }
 
-Input::MenuPrompts Input::menuPrompts() const {
-    int slot = activePad_;
+const ControllerPrompts &Input::menuPrompts(int player) const {
+    static const ControllerPrompts neutral;
+    if (player >= kMaxPads || (player >= 0 && !handles_[player]))
+        return neutral;
+    int slot = player < 0 ? activePad_ : player;
     if (slot < 0 || slot >= kMaxPads || !handles_[slot]) {
         for (slot = 0; slot < kMaxPads && !handles_[slot]; ++slot) {
         }
         if (slot == kMaxPads)
-            return {};
+            return neutral;
     }
+    auto &cached = cachedPrompts_[slot];
+    if (cached)
+        return *cached;
+    auto &prompts = cached.emplace();
+    prompts.connected = true;
+    const auto type = SDL_GetGamepadType(handles_[slot]);
+    setGamepadFamilyLabels(type, prompts);
     const auto name = [&](int source) -> std::string {
         if (source >= 64) {
             const int axis = (source - 64) / 2;
             const bool positive = (source - 64) % 2;
             if (axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER)
-                return "Left Trigger";
+                return prompts.top[0];
             if (axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)
-                return "Right Trigger";
+                return prompts.top[1];
             return std::string(axis >= SDL_GAMEPAD_AXIS_RIGHTX ? "Right Stick " : "Left Stick ") +
                    (axis % 2 ? (positive ? "Down" : "Up") : (positive ? "Right" : "Left"));
         }
@@ -158,9 +169,29 @@ Input::MenuPrompts Input::menuPrompts() const {
             return label;
         switch (button) {
         case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
-            return "Left Shoulder";
+            return prompts.top[2];
         case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
-            return "Right Shoulder";
+            return prompts.top[3];
+        case SDL_GAMEPAD_BUTTON_DPAD_UP:
+            return "D-pad Up";
+        case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
+            return "D-pad Down";
+        case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
+            return "D-pad Left";
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
+            return "D-pad Right";
+        case SDL_GAMEPAD_BUTTON_LEFT_STICK:
+            return "Left Stick Click";
+        case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
+            return "Right Stick Click";
+        case SDL_GAMEPAD_BUTTON_START:
+            return prompts.start;
+        case SDL_GAMEPAD_BUTTON_BACK:
+            return prompts.system;
+        case SDL_GAMEPAD_BUTTON_WEST:
+            return "West";
+        case SDL_GAMEPAD_BUTTON_NORTH:
+            return "North";
         case SDL_GAMEPAD_BUTTON_SOUTH:
             return "South";
         case SDL_GAMEPAD_BUTTON_EAST:
@@ -170,8 +201,47 @@ Input::MenuPrompts Input::menuPrompts() const {
             return label ? label : "Button";
         }
     };
-    return {true, name(mappings_[size_t(slot)].sources[4]),
-            name(mappings_[size_t(slot)].sources[5])};
+    const auto &bindings = mappings_[size_t(slot)].sources;
+    for (int i = 0; i < 4; ++i) {
+        prompts.face[i] = name(SDL_GAMEPAD_BUTTON_SOUTH + i);
+        prompts.aim[i] = name(bindings[4 + i]);
+    }
+    prompts.select = prompts.aim[0];
+    prompts.back = prompts.aim[1];
+    prompts.pause = name(bindings[18]);
+    const ControlMapping defaults;
+    const auto paired = [&](int first, int second) {
+        const auto a = name(bindings[first]), b = name(bindings[second]);
+        return a == b ? a : a + " / " + b;
+    };
+    constexpr int stickDirections[] = {2, 3, 0, 1}; // Up, down, left, right.
+    const auto changed = [&](int start, int count) {
+        return !std::equal(bindings.begin() + start, bindings.begin() + start + count,
+                           defaults.sources.begin() + start);
+    };
+    if (changed(0, 4) || changed(8, 4))
+        for (int j = 0; j < 4; ++j)
+            prompts.move[j] = paired(j, 8 + stickDirections[j]);
+    if (changed(0, 4) || changed(8, 4)) {
+        prompts.pageDirections = paired(2, 3);
+        prompts.scrollDirections = paired(10, 11);
+    }
+    if (changed(12, 4))
+        for (int j = 0; j < 4; ++j)
+            prompts.stickAim[j] = name(bindings[12 + stickDirections[j]]);
+    const auto freeShoulder = [&](int button) {
+        return std::find(bindings.begin(), bindings.end(), button) == bindings.end();
+    };
+    if (bindings != defaults.sources) {
+        prompts.triggerAim = {name(bindings[16]), name(bindings[17])};
+        prompts.rightShoulderAvailable = freeShoulder(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+        prompts.fire = paired(16, 17);
+        if (freeShoulder(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))
+            prompts.fire += " / " + prompts.top[2];
+        if (freeShoulder(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER))
+            prompts.fire += " / " + prompts.top[3];
+    }
+    return prompts;
 }
 
 static void applyDeadzone(float &x, float &y, float dz) {
@@ -200,6 +270,7 @@ void Input::updatePads(float deadzone) {
             return std::clamp(SDL_GetGamepadAxis(g, a) / 32767.0f, -1.0f, 1.0f);
         };
         auto &raw = physical_[size_t(i)];
+        const auto previous = raw;
         raw = {};
         raw.connected = true;
         for (int a = 0; a < SDL_GAMEPAD_AXIS_COUNT; ++a)
@@ -207,8 +278,13 @@ void Input::updatePads(float deadzone) {
         for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT && b < 32; ++b)
             raw.buttons[size_t(b)] = SDL_GetGamepadButton(g, SDL_GamepadButton(b));
         p = mappings_[size_t(i)].apply(raw);
-        if (p.buttons || std::abs(p.lx) > .5f || std::abs(p.ly) > .5f)
-            activePad_ = i;
+        for (size_t b = 0; b < raw.buttons.size(); ++b)
+            if (raw.buttons[b] && !previous.buttons[b])
+                activePad_ = i;
+        for (size_t a = 0; a < raw.axes.size(); ++a)
+            if ((raw.axes[a] > .5f && previous.axes[a] <= .5f) ||
+                (raw.axes[a] < -.5f && previous.axes[a] >= -.5f))
+                activePad_ = i;
         applyDeadzone(p.lx, p.ly, deadzone);
         applyDeadzone(p.rx, p.ry, deadzone);
         const uint32_t b = p.buttons;
@@ -237,6 +313,11 @@ bool Input::handleEvent(const SDL_Event &e, SDL_Window *window, const Display &d
     // Device lifecycle is independent of any window or touch geometry.
     if (e.type == SDL_EVENT_GAMEPAD_ADDED) {
         addPad(e.gdevice.which);
+        return true;
+    }
+    if (e.type == SDL_EVENT_GAMEPAD_REMAPPED) {
+        for (int i = 0; i < kMaxPads; ++i)
+            if (ids_[i] == e.gdevice.which) cachedPrompts_[i].reset();
         return true;
     }
     if (e.type == SDL_EVENT_GAMEPAD_REMOVED) {

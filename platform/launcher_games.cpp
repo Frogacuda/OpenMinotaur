@@ -2,7 +2,6 @@
 #include "game_catalog.h"
 #include "gridrunner_choices.h"
 #include "about_screen.h"
-#include "build_info.h"
 #include <algorithm>
 #include "game_preview.h"
 

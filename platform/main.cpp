@@ -401,8 +401,7 @@ void refreshOptions(App &app) {
     SDL_free(ids);
     app.launcher.configureOptions(app.settings, kDesktop, SDL_HasMouse() || touches > 0,
                                   app.input.connectedPads(), app.resolutions);
-    const auto prompts = app.input.menuPrompts();
-    app.launcher.setControllerPrompts(prompts.connected, prompts.select, prompts.back);
+    app.launcher.setControllerPrompts(app.input.menuPrompts(app.mapping.active() ? app.mapping.player() : -1));
 }
 void enumerateResolutions(App &app) {
     app.resolutions.clear();

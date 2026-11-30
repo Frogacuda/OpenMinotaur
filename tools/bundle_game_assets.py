@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import zipfile
 
 parser = argparse.ArgumentParser()
@@ -13,23 +14,32 @@ parser.add_argument('--format', choices=('windows', 'elf', 'apple'))
 parser.add_argument('--game', help='Bundle one game directory instead of the collection')
 args = parser.parse_args()
 manifest = json.loads((args.source.parent / 'GAME-ASSETS.json').read_text(encoding='utf-8'))
-files = sorted(f for f in args.source.rglob('*') if f.is_file())
-expected=set(manifest['files'])
+source = args.source
+expected = set(manifest['files'])
 if args.game:
-    assert args.game in {n.split('/')[0] for n in expected}, 'Unknown asset game'
-    expected={n for n in expected if n.startswith(args.game+'/')}
-    files=[f for f in files if f.relative_to(args.source).parts[0]==args.game]
-assert {f.relative_to(args.source).as_posix() for f in files} == expected, 'Asset inventory differs from manifest'
+    expected = {name for name in expected if name.startswith(args.game + '/')}
+    if not expected:
+        parser.error(f'Unknown asset game: {args.game}')
+    source = source / args.game
+files = sorted(f for f in source.rglob('*') if f.is_file())
+actual = {f.relative_to(args.source).as_posix() for f in files}
+if actual != expected:
+    parser.exit(1, f'Asset inventory mismatch. Missing: {sorted(expected - actual)}. '
+                   f'Unexpected: {sorted(actual - expected)}\n')
 args.archive.parent.mkdir(parents=True, exist_ok=True)
-with zipfile.ZipFile(args.archive, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
-    for file in files:
-        name = file.relative_to(args.source).as_posix()
-        data = file.read_bytes()
-        assert hashlib.sha256(data).hexdigest() == manifest['files'][name], f'Changed source asset: {name}'
-        info = zipfile.ZipInfo(name, date_time=(2000, 1, 1, 0, 0, 0))
-        info.compress_type = zipfile.ZIP_DEFLATED
-        info.external_attr = 0o100644 << 16
-        archive.writestr(info, data)
+with TemporaryDirectory(dir=args.archive.parent) as staging:
+    temporary = Path(staging) / args.archive.name
+    with zipfile.ZipFile(temporary, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+        for file in files:
+            name = file.relative_to(args.source).as_posix()
+            data = file.read_bytes()
+            if hashlib.sha256(data).hexdigest() != manifest['files'][name]:
+                parser.exit(1, f'Changed source asset: {name}\n')
+            info = zipfile.ZipInfo(name, date_time=(2000, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o100644 << 16
+            archive.writestr(info, data)
+    temporary.replace(args.archive)
 if args.embed:
     path = args.archive.resolve().as_posix()
     if args.format == 'windows':

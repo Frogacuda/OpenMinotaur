@@ -2,7 +2,6 @@
 #include "game_catalog.h"
 #include "gridrunner_choices.h"
 #include "about_screen.h"
-#include "build_info.h"
 #include <algorithm>
 #include "ui_assets.h"
 #include <glad/gl.h>
@@ -134,6 +133,15 @@ void Launcher::paragraph(const std::string &message, float y, float size) {
     if (!line.empty())
         emit();
 }
+void Launcher::selectionGlow(const MenuRect &r) {
+    const float pulse = .5f + .5f * std::sin(float(selectionTime_) * 6.28318530718f / 1.8f);
+    const Colour glow{1, .85f, .08f, .45f + .30f * pulse};
+    const float spread = std::min(r.w, r.h) * .28f;
+    quad({r.x - spread, r.y - spread, r.w + 2 * spread, r.h + 2 * spread}, 0, 0, 1, 1, glow,
+         glow);
+    draw(white_, false, 0, false, 0, false, ImageMode::Halo);
+}
+
 void Launcher::icon(const MenuRect &r, unsigned texture, const char *fallback, bool selected,
                     Colour top, Colour bottom, bool gray) {
     const float padding = r.w * .13f;
@@ -142,14 +150,8 @@ void Launcher::icon(const MenuRect &r, unsigned texture, const char *fallback, b
           r.h + 2 * padding},
          0, 0, 1, 1, shadow, shadow);
     draw(white_, false, false, false, 0, false, ImageMode::Shadow);
-    if (selected) {
-        const float pulse = .5f + .5f * std::sin(float(selectionTime_) * 6.28318530718f / 1.8f);
-        const Colour glow{1, .85f, .08f, .45f + .30f * pulse};
-        const float spread = r.w * .28f;
-        quad({r.x - spread, r.y - spread, r.w + 2 * spread, r.h + 2 * spread}, 0, 0, 1, 1, glow,
-             glow);
-        draw(white_, false, 0, false, 0, false, ImageMode::Halo);
-    }
+    if (selected)
+        selectionGlow(r);
     if (texture) {
         quad(r, 0, 0, 1, 1, {1, 1, 1}, {1, 1, 1});
         roundEdge(r);

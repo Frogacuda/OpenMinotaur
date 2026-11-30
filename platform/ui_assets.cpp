@@ -3,6 +3,12 @@
 #include <cstring>
 namespace mino::ui {
 namespace {
+const unsigned char kInfostandIcon[] = {
+#include "baked_assets/platform/ui_assets/infostand_icon.inc"
+};
+const unsigned char kAboutShelfCover[] = {
+#include "baked_assets/platform/ui_assets/about_shelf_cover.inc"
+};
 const unsigned char kMinorolaBezel[] = {
 #include "baked_assets/platform/ui_assets/minorola_bezel.inc"
 };
@@ -256,6 +262,12 @@ Image gameIcon(const char *id) {
 }
 Image fontAtlas() {
     return {kFontPng, sizeof kFontPng};
+}
+Image infostandIcon() {
+    return {kInfostandIcon, sizeof kInfostandIcon};
+}
+Image aboutShelfCover() {
+    return {kAboutShelfCover, sizeof kAboutShelfCover};
 }
 Image minorolaBezel() {
     return {kMinorolaBezel, sizeof kMinorolaBezel};

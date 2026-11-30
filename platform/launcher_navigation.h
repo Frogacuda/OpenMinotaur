@@ -18,6 +18,8 @@ enum class Screen {
     Quit,
     Achievements,
     AchievementIndex,
+    AboutInfo,
+    Guide,
     Count
 };
 

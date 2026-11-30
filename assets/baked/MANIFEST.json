@@ -2,6 +2,20 @@
   "format": 1,
   "assets": [
     {
+      "file": "platform/ui_assets/infostand_icon.png",
+      "bytes": 335671,
+      "sha256": "8343727dad8bb2cc8928eae1f655cc8ec3b9f04d01cdd356c92b1dc9414a9f58",
+      "consumer": "platform/ui_assets.cpp",
+      "symbol": "kInfostandIcon"
+    },
+    {
+      "file": "platform/ui_assets/about_shelf_cover.jpg",
+      "bytes": 77532,
+      "sha256": "d8feeccc797a4fa65bf609ce8523d4df5b329ee22df7cf77c764f350bd51e050",
+      "consumer": "platform/ui_assets.cpp",
+      "symbol": "kAboutShelfCover"
+    },
+    {
       "file": "platform/ui_assets/minorola_bezel.png",
       "bytes": 300346,
       "sha256": "035aad5295e4a737eadda13c2feac68ffe5529dc70dcbf5d02325315a58c7e98",

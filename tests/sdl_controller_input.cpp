@@ -58,6 +58,13 @@ int main() {
                SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO, SDL_GAMEPAD_BUTTON_EAST))) == "A");
     assert(std::string(mino::gamepadFaceLabel(SDL_GetGamepadButtonLabelForType(
                SDL_GAMEPAD_TYPE_XBOXONE, SDL_GAMEPAD_BUTTON_SOUTH))) == "A");
+    mino::ControllerPrompts labels;
+    mino::setGamepadFamilyLabels(SDL_GAMEPAD_TYPE_PS5, labels);
+    assert(labels.system == "Create" && labels.start == "Options" && labels.top[2] == "L1");
+    mino::setGamepadFamilyLabels(SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO, labels);
+    assert(labels.system == "-" && labels.start == "+" && labels.top[1] == "ZR");
+    mino::setGamepadFamilyLabels(SDL_GAMEPAD_TYPE_XBOXONE, labels);
+    assert(labels.system == "View" && labels.start == "Menu");
     // Test device will be the last connected slot in the usual no/full-pad
     // inventory. Locate it by its unique axis state rather than hardware name.
     assert(SDL_SetJoystickVirtualAxis(joystick, SDL_GAMEPAD_AXIS_LEFTX, -32768));
@@ -109,6 +116,10 @@ int main() {
     assert(input.pads()[slot].pressed & mino::PAD_SOUTH);
     assert(input.pads()[slot].lx > .7f);
     assert(input.menuPrompts().select == "Left Shoulder");
+    assert(input.menuPrompts(slot).aim[0] == "Left Shoulder");
+    assert(!input.menuPrompts(slot).move[0].empty());
+    assert(input.menuPrompts(slot).fire.find("Left Shoulder") == std::string::npos);
+    assert(!input.menuPrompts(mino::kMaxPads).connected);
     custom[size_t(slot)].sources[4] = 65 + 2 * SDL_GAMEPAD_AXIS_LEFT_TRIGGER;
     input.setMappings(custom);
     assert(input.menuPrompts().select == "Left Trigger");
@@ -116,6 +127,30 @@ int main() {
     SDL_UpdateGamepads();
     input.updatePads(.2f);
     assert(input.pads()[slot].buttons & mino::PAD_SOUTH);
+    if (input.connectedPads() < mino::kMaxPads) {
+        const auto second = SDL_AttachVirtualJoystick(&desc);
+        assert(second);
+        auto *other = SDL_OpenJoystick(second);
+        SDL_Event attach{};
+        attach.type = SDL_EVENT_GAMEPAD_ADDED;
+        attach.gdevice.which = second;
+        input.handleEvent(attach, nullptr, display, nullptr);
+        SDL_UpdateGamepads();
+        input.updatePads(.2f);
+        assert(SDL_SetJoystickVirtualButton(other, SDL_GAMEPAD_BUTTON_BACK, true));
+        SDL_UpdateGamepads();
+        input.updatePads(.2f);
+        assert(input.menuPrompts().select != "Left Trigger");
+        assert(input.menuPrompts(slot).select == "Left Trigger");
+        assert(SDL_SetJoystickVirtualAxis(joystick, SDL_GAMEPAD_AXIS_RIGHTY, -30000));
+        SDL_UpdateGamepads();
+        input.updatePads(.2f);
+        assert(input.menuPrompts().select == "Left Trigger");
+        SDL_CloseJoystick(other);
+        assert(SDL_DetachVirtualJoystick(second));
+        attach.type = SDL_EVENT_GAMEPAD_REMOVED;
+        input.handleEvent(attach, nullptr, display, nullptr);
+    }
     input.setMappings({});
     input.updatePads(.2f);
     assert(input.pads()[slot].released & mino::PAD_SOUTH);

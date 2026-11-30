@@ -59,7 +59,7 @@ class GoatAssetHost final : public Host {
 };
 // Use the existing save directory to preserve records and custom level banks.
 // Keep the established save-directory identity so cleanup does not discard local progress.
-const CoreInfo Info = {"goatup2", "GoatUp 2",     320, 480, .75f, .75f, "grunt.png",
+const CoreInfo Info = {"goatup2", "Goat Up 2",     320, 480, .75f, .75f, "grunt.png",
                        "goatup2", "goatup2-stage"};
 class GoatStageCore final : public Core {
     mino::StartupScreen startup_;

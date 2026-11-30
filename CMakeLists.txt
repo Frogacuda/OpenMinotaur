@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(OpenMinotaur VERSION 0.9.8 LANGUAGES C CXX)
+project(OpenMinotaur VERSION 1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -166,7 +166,7 @@ target_link_libraries(mino_crt_optimization_checks PRIVATE mino_crt)
 add_library(mino_launcher STATIC
     platform/launcher.cpp platform/launcher_apps.cpp
     platform/launcher_notes.cpp platform/notes_assets.cpp platform/launcher_buttons.cpp platform/launcher_transition.cpp platform/launcher_navigation.cpp platform/launcher_renderer.cpp
-    platform/launcher_about.cpp platform/launcher_games.cpp platform/options.cpp
+    platform/launcher_about.cpp platform/launcher_magazine.cpp platform/launcher_games.cpp platform/options.cpp
     platform/shell_audio.cpp platform/shell_arcade.cpp platform/ui_assets.cpp platform/wallpaper_asset.cpp
     platform/wallpaper_0.cpp platform/wallpaper_1.cpp platform/wallpaper_2.cpp platform/wallpaper_3.cpp)
 set_target_properties(mino_launcher PROPERTIES POSITION_INDEPENDENT_CODE ON)

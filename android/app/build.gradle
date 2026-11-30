@@ -8,9 +8,9 @@ plugins {
 def standaloneGame = providers.gradleProperty('standaloneGame').getOrElse('')
 def pythonExecutable = providers.gradleProperty('pythonExecutable')
 def standaloneTitles = [minotron:'Minotron: 2112', minorescue:'Minotaur Rescue',
-    goatup:'GoatUp', minos:'Caverns of Minos', gridrunner:'Gridrunner',
+    goatup:'Goat Up', minos:'Caverns of Minos', gridrunner:'Gridrunner',
     'gridrunner-classic':'Gridrunner Classic', fiveaday:'Five A Day',
-    superoxwars:'Super Ox Wars', deflex:'Deflex', goatup2:'GoatUp 2']
+    superoxwars:'Super Ox Wars', deflex:'Deflex', goatup2:'Goat Up 2']
 if (standaloneGame && !standaloneTitles.containsKey(standaloneGame)) {
     throw new GradleException("Unknown standaloneGame: ${standaloneGame}")
 }
@@ -80,8 +80,8 @@ android {
             appIcon: standaloneGame ? '@drawable/standalone_icon' : '@drawable/ic_launcher']
         minSdk 24
         targetSdk 35
-        versionCode providers.gradleProperty('appVersionCode').getOrElse('216').toInteger()
-        versionName providers.gradleProperty('appVersionName').getOrElse('0.9.8')
+        versionCode providers.gradleProperty('appVersionCode').getOrElse('217').toInteger()
+        versionName providers.gradleProperty('appVersionName').getOrElse('1.0')
         externalNativeBuild {
             cmake {
                 arguments "-DANDROID_STL=c++_static", "-DMINO_STANDALONE_GAME=${standaloneGame}",

@@ -1,5 +1,6 @@
 #pragma once
 #include "core_api.h"
+#include "controller_prompts.h"
 #include <SDL3/SDL_gamepad.h>
 #include <array>
 #include <algorithm>
@@ -26,6 +27,34 @@ inline const char *gamepadFaceLabel(SDL_GamepadButtonLabel label) {
         return "Triangle";
     default:
         return nullptr;
+    }
+}
+inline void setGamepadFamilyLabels(SDL_GamepadType type, ControllerPrompts &prompts) {
+    switch (type) {
+    case SDL_GAMEPAD_TYPE_XBOXONE:
+    case SDL_GAMEPAD_TYPE_XBOX360:
+        prompts.start = type == SDL_GAMEPAD_TYPE_XBOXONE ? "Menu" : "Start";
+        prompts.system = type == SDL_GAMEPAD_TYPE_XBOXONE ? "View" : "Back";
+        prompts.top = {"LT", "RT", "LB", "RB"};
+        break;
+    case SDL_GAMEPAD_TYPE_PS3:
+    case SDL_GAMEPAD_TYPE_PS4:
+    case SDL_GAMEPAD_TYPE_PS5:
+        prompts.start = type == SDL_GAMEPAD_TYPE_PS3 ? "Start" : "Options";
+        prompts.system = type == SDL_GAMEPAD_TYPE_PS3 ? "Select" :
+                         type == SDL_GAMEPAD_TYPE_PS4 ? "Share" : "Create";
+        prompts.top = {"L2", "R2", "L1", "R1"};
+        break;
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+        prompts.start = "+";
+        prompts.system = "-";
+        prompts.top = {"ZL", "ZR", "L", "R"};
+        break;
+    default:
+        break;
     }
 }
 // Physical sources are SDL's hardware-neutral positional buttons/axes, before

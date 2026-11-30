@@ -85,6 +85,8 @@ file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/check-output")
 mino_check(mino_achievement_checks "${PROJECT_BINARY_DIR}/check-output/achievements")
 mino_check(mino_options_checks "${PROJECT_BINARY_DIR}/check-output/options.ini")
 mino_check(mino_bundled_asset_checks "${PROJECT_SOURCE_DIR}/assets/games")
+add_test(NAME check.asset-bundle-retry
+    COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/bundle_game_assets_test.py")
 if(MINO_GRAPHICS_CHECKS)
     mino_check(mino_launcher_checks "${PROJECT_BINARY_DIR}/check-output/launcher")
     mino_check(mino_app_resume_checks gridrunner "${PROJECT_BINARY_DIR}/check-output/resume")

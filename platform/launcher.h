@@ -1,7 +1,9 @@
 // iOX is a platform screen using the same input/display contract as the games.
 #pragma once
 #include "core_api.h"
+#include "game_catalog.h"
 #include "launcher_layout.h"
+#include "controller_prompts.h"
 #include "launcher_navigation.h"
 #include "launcher_canvas.h"
 #include "launcher_entrance.h"
@@ -68,10 +70,9 @@ class Launcher final : public Core {
     void externalLaunchProgress(float progress);
     void configureOptions(Settings &settings, bool desktop, bool pointer, int controllers,
                           const std::vector<std::string> &resolutions);
-    void setControllerPrompts(bool connected, const std::string &select, const std::string &back) {
-        controllerPresent_ = connected;
-        selectLabel_ = select;
-        backLabel_ = back;
+    void setControllerPrompts(const ControllerPrompts &prompts) {
+        controllerPresent_ = prompts.connected;
+        prompts_ = prompts;
     }
     void setAchievements(const Achievements &records) {
         achievementRecords_ = &records;
@@ -146,7 +147,7 @@ class Launcher final : public Core {
     bool calibratingTilt_ = false, calibrationArmed_ = false;
     bool gameOptions_ = false;
     bool controllerPresent_ = false;
-    std::string selectLabel_, backLabel_;
+    ControllerPrompts prompts_;
     // One registration point binds each screen's behavior. New screens do not
     // need parallel additions to draw/input/count/geometry switch statements.
     struct ScreenHandlers {
@@ -227,12 +228,49 @@ class Launcher final : public Core {
     unsigned notesFont_ = 0;
     void prepareAbout();
     void drawAbout();
+    void drawAboutRack();
+    void drawAboutChrome();
+    void drawRackHeader();
+    bool readingIssue() const;
+    unsigned issueTexture(int guide, int number);
+    int issuePageCount() const;
+    void drawIssueLabels(int number, const MenuRect &sheet);
+    void drawMagazineParagraph(const MenuRect &sheet, const std::string &copy, float left,
+                               float firstBaseline, float widthLimit, float lastBaseline,
+                               float size, float leading);
+    MenuRect issuePageRect();
+    MenuRect issueButton(int item) const;
+    void turnIssue(int direction);
+    void drawIssue();
+    void drawIssueControls(const MenuRect &sheet);
+    void touchIssue(const TouchEvent &, float x, float y);
+    void animateIssue(float dt);
+    void toggleIssueZoom(float anchorX, float anchorY);
+    std::array<std::array<unsigned, longestGuidePages()>, kGameCatalog.size()> issueTextures_{};
+    struct MagazineReader {
+        int current = 0, previous = 0;
+        float opening = 1, turn = 1, zoom = 1, panX = 0, panY = 0;
+        float targetZoom = 1, anchorX = 0, anchorY = 0;
+        float stickX = 0, stickY = 0;
+        struct Finger { uint32_t id; float x, y; bool down; };
+        std::array<Finger, 2> fingers{};
+        int tapped = -1;
+        uint64_t lastTap = 0;
+        float lastTapX = 0, lastTapY = 0;
+        float startX = 0, startY = 0;
+    } magazine_;
+    void drawMagazine(const MenuRect &, int issue);
+    unsigned aboutWood();
+    void scrollAbout(float amount);
+    bool readingAbout() const;
+    float &aboutScroll();
     float focusPulse() const;
     void drawTabFill(const MenuRect &, bool selected, bool gloss = false);
     void recessedButton(const MenuRect &, const std::string &, bool, bool arrow = false,
                         bool brown = false);
     void drawGridrunnerPreview(const MenuRect &, bool classic);
     void wrappedText(const std::string &, float x, float y, float width, float size, Colour colour);
+    void selectionGlow(const MenuRect &);
     void icon(const MenuRect &, unsigned texture, const char *fallback, bool selected, Colour top,
               Colour bottom, bool gray = false);
     void rect(const MenuRect &, Colour top, Colour bottom, bool rounded = false, float gloss = 0,
@@ -262,6 +300,8 @@ class Launcher final : public Core {
     std::array<unsigned, 3> systemIcons_{};
     unsigned dockTexture_ = 0;
     unsigned minorolaTexture_ = 0;
+    unsigned aboutShelfTexture_ = 0;
+    unsigned aboutWood_ = 0, newsletterType_ = 0, fiveadayType_ = 0, gridrunnerType_ = 0;
     std::array<unsigned, 2> gridrunnerPreviews_{};
     unsigned gridrunnerAtlas_ = 0;
     struct Wallpaper {
@@ -323,6 +363,8 @@ class Launcher final : public Core {
     struct AboutScreenState {
         std::vector<AboutLine> lines;
         float textWidth = 0, height = 0, scroll = 0;
+        float guideScroll = 0;
+        int guide = 0, laidOutGuide = -2;
         bool dragging = false;
     } aboutScreen_;
     float touchStartY_ = 0, touchLastY_ = 0;

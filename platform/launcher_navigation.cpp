@@ -2,11 +2,11 @@
 #include "game_catalog.h"
 #include "gridrunner_choices.h"
 #include "about_screen.h"
-#include "build_info.h"
 #ifdef MINO_LIVE_WIDGETS_OPTION
 #include "in_game_menu.h"
 #endif
 #include <algorithm>
+#include <cmath>
 
 namespace mino {
 void Launcher::returnHome(bool entrance) {
@@ -75,6 +75,8 @@ void Launcher::pause(bool suspended) {
         calibratingTilt_ = false;
         request_ = {Action::CancelTilt, {}};
     }
+    magazine_.fingers = {};
+    magazine_.tapped = -1;
     aboutAxis_ = 0;
     noteAxis_ = 0;
     touching_ = false;
@@ -94,6 +96,11 @@ int Launcher::homeButtonCount() const {
     return iox::home::count;
 }
 int Launcher::aboutButtonCount() const {
+    if (page() == Page::About)
+        return AboutRackLayout::count;
+    if (readingIssue()) return 3;
+    if (page() == Page::Guide)
+        return 2;
     return iox::about::count;
 }
 int Launcher::gridrunnerButtonCount() const {
@@ -115,7 +122,14 @@ MenuRect Launcher::homeButton(int i) const {
     return layout_.items[size_t(i)];
 }
 MenuRect Launcher::aboutButton(int i) const {
-    const AboutLayout about(layout_);
+    if (page() == Page::About) {
+        const AboutRackLayout rack(layout_);
+        return i == AboutRackLayout::back ? rack.backButton : rack.cover(i);
+    }
+    if (readingIssue()) return issueButton(i);
+    const AboutLayout about(layout_, page() == Page::Guide);
+    if (page() == Page::Guide)
+        return i == iox::about::body ? about.body : about.back;
     return i == iox::about::body ? about.body : i == iox::about::donate ? about.donate : about.back;
 }
 MenuRect Launcher::gridrunnerButton(int i) const {
@@ -129,7 +143,7 @@ MenuRect Launcher::dialogButton(int i) const {
     return {(layout_.width - w) * 0.5f, top + i * 56.0f, w, 46};
 }
 int Launcher::hit(float x, float y) const {
-    if (!controllerPresent_ && !notesPage() && page() != Page::About &&
+    if (!controllerPresent_ && !notesPage() && !readingAbout() && page() != Page::About &&
         !iox::isOptionsScreen(page()) &&
         MenuRect{layout_.width / 2 - 42, layout_.height - 28, 84, 28}.contains(x, y))
         return -2;
@@ -143,6 +157,12 @@ int Launcher::hit(float x, float y) const {
     return -1;
 }
 bool Launcher::visibleControl(int i) const {
+    if (readingIssue()) {
+        if (i == 1 && magazine_.current == 0)
+            return false;
+        if (i == 2 && magazine_.current + 1 == issuePageCount())
+            return false;
+    }
     if (i < 0 || i >= buttonCount())
         return false;
     if (iox::isOptionsScreen(page()) && page() != Page::Options)
@@ -162,6 +182,10 @@ void Launcher::touch(const TouchEvent &e) {
     const iox::CanvasTransform canvas(layout_, surface_.width, surface_.height);
     float x = canvas.canvasX(e.x);
     float y = canvas.canvasY(e.y);
+    if (readingIssue()) {
+        touchIssue(e, x, y);
+        return;
+    }
     const auto touchChoice = [&]() {
         const int ordinary = hit(x, y);
 #ifdef MINO_LIVE_WIDGETS_OPTION
@@ -194,15 +218,12 @@ void Launcher::touch(const TouchEvent &e) {
             }
             touchLastY_ = y;
         }
-        if (page() == Page::About && (pressedItem_ == 0 || aboutScreen_.dragging)) {
+        if (readingAbout() && (pressedItem_ == iox::about::body || aboutScreen_.dragging)) {
             if (e.phase == TouchPhase::Move &&
                 (aboutScreen_.dragging || std::abs(y - touchStartY_) > 5)) {
-                prepareAbout();
                 aboutScreen_.dragging = true;
                 pressedItem_ = -1;
-                aboutScreen_.scroll =
-                    std::clamp(aboutScreen_.scroll + touchLastY_ - y, 0.f,
-                               std::max(0.f, aboutScreen_.height - AboutLayout(layout_).body.h));
+                scrollAbout(touchLastY_ - y);
             }
             touchLastY_ = y;
         }
@@ -256,6 +277,7 @@ void Launcher::key(int dx, int dy, bool select, bool goBack) {
         activate();
 }
 void Launcher::pads(const PadState *pads, int count) {
+    magazine_.stickX = magazine_.stickY = 0;
     controllerPresent_ = false;
     if (pads)
         for (int i = 0; i < std::clamp(count, 0, kMaxPads); ++i)
@@ -284,6 +306,11 @@ void Launcher::pads(const PadState *pads, int count) {
         if (!p.connected)
             continue;
         pressed |= p.pressed;
+        if (readingIssue() && magazine_.stickX == 0 && magazine_.stickY == 0 &&
+            std::hypot(p.rx, p.ry) > .12f) {
+            magazine_.stickX = p.rx;
+            magazine_.stickY = p.ry;
+        }
         if (page() == Page::Achievements && focus() == 0 && std::abs(p.ly) > .18f &&
             std::abs(p.ly) >= std::abs(p.lx) &&
             !(p.buttons & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT))) {
@@ -291,7 +318,7 @@ void Launcher::pads(const PadState *pads, int count) {
                 noteAxis_ = p.ly;
             continue;
         }
-        if (page() == Page::About && std::abs(p.ly) > .18f && std::abs(p.ly) >= std::abs(p.lx) &&
+        if (readingAbout() && std::abs(p.ly) > .18f && std::abs(p.ly) >= std::abs(p.lx) &&
             !(p.buttons & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT))) {
             if (aboutAxis_ == 0)
                 aboutAxis_ = p.ly;
@@ -396,7 +423,7 @@ const Launcher::ScreenHandlers &Launcher::screenHandlers() const {
          &Launcher::optionsButtonCount, &Launcher::optionButton, true},
         {&Launcher::drawOptions, &Launcher::activateOption, &Launcher::moveOptions,
          &Launcher::optionsButtonCount, &Launcher::optionButton, true},
-        {&Launcher::drawAbout, &Launcher::activateAbout, &Launcher::moveAbout,
+        {&Launcher::drawAboutRack, &Launcher::activateAbout, &Launcher::moveAbout,
          &Launcher::aboutButtonCount, &Launcher::aboutButton, false},
         {&Launcher::drawDialog, &Launcher::activateGame, &Launcher::moveDialog,
          &Launcher::dialogButtonCount, &Launcher::dialogButton, true},
@@ -410,6 +437,10 @@ const Launcher::ScreenHandlers &Launcher::screenHandlers() const {
          &Launcher::achievementButtonCount, &Launcher::achievementButton, false},
         {&Launcher::drawAchievements, &Launcher::activateAchievements, &Launcher::moveAchievements,
          &Launcher::achievementButtonCount, &Launcher::achievementButton, false},
+        {&Launcher::drawAbout, &Launcher::activateAbout, &Launcher::moveAbout,
+         &Launcher::aboutButtonCount, &Launcher::aboutButton, false},
+        {&Launcher::drawAbout, &Launcher::activateAbout, &Launcher::moveAbout,
+         &Launcher::aboutButtonCount, &Launcher::aboutButton, false},
     };
     static_assert(sizeof(screens) / sizeof(screens[0]) == size_t(Page::Count),
                   "Register every iOX screen");
