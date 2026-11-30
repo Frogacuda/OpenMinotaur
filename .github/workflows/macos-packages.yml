@@ -1,0 +1,45 @@
+name: macOS test packages
+
+on:
+  push:
+    branches: [codex/macos-release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            architecture: arm64
+          - runner: macos-15-intel
+            architecture: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: libsdl-org/SDL
+          ref: release-3.2.0
+          path: _deps/SDL
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build, test and package
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: '3'
+        run: bash tools/package_desktop.sh _deps/SDL
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenMinotaur-macOS-${{ matrix.architecture }}
+          path: build-release-archives/*
+          if-no-files-found: error
+          compression-level: 0
