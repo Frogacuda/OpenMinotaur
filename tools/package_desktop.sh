@@ -28,8 +28,13 @@ cmake -S "$source" -B "$games_build" "${flags[@]}" -DMINO_STANDALONE_GAME=all
 cmake --build "$full_build" --target minotaur --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
 cmake --build "$games_build" --target standalone-games --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
 for build in "$full_build" "$games_build"; do
-    SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
-        cmake --build "$build" --target check --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
+    cmake --build "$build" --target check-build --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
+    check_flags=(--test-dir "$build" -C Release --output-on-failure)
+    if [[ "$platform" == macos-* ]]; then
+        # The original Minos reference captures with this label require glibc/libm.
+        check_flags+=(-LE '^glibc$')
+    fi
+    SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy ctest "${check_flags[@]}"
 done
 
 output="$source/build-release-archives"
