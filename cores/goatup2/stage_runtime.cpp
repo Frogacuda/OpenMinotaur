@@ -1,6 +1,9 @@
 #include "neon/particles.h"
 #include "stage_runtime.h"
 #include "campaign_actors.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "suspend_state.h"
+#endif
 #include "headbutt.h"
 #include "terrain_tables.h"
 #include "neon/entity_list.h"
@@ -21,6 +24,10 @@ void assignChannels(neon::colour &colour, neon::PaletteChannels channels) {
 
 class OrdinaryParticle final : public StageActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    OrdinaryParticle(StageRuntime &w, RestoreActor)
+        : StageActor(w, {}, 0, false), fade(0), opacity(0), spin(0), phase(0), rate(0) {}
+#endif
     OrdinaryParticle(StageRuntime &runtime, const StageParticleBirth &b)
         : StageActor(runtime, runtime.allocation, b.gravity, false), savedVelocity(b.savedVelocity),
           fade(b.fadePerUpdate), opacity(b.opacity), spin(b.spin), phase(b.phase),
@@ -71,10 +78,17 @@ class OrdinaryParticle final : public StageActor {
     neon::vec2d savedVelocity;
     float fade, opacity, spin, phase, rate;
     std::optional<ColourRampView> ramp;
+#ifdef MINO_PERSISTENT_SUSPEND
+    std::vector<uint32_t> restoredStops;
+#endif
 };
 
 class GroundParticle final : public StageActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    GroundParticle(StageRuntime &w, RestoreActor)
+        : StageActor(w, {}, 0, false), kind{}, fade(0), opacity(0), spin(0) {}
+#endif
     GroundParticle(StageRuntime &runtime, const GroundParticleBirth &b)
         : StageActor(runtime, runtime.allocation, b.gravity, false), kind(b.kind),
           savedVelocity(b.savedVelocity), fade(b.fadePerUpdate), opacity(b.opacity), spin(b.spin) {
@@ -117,6 +131,10 @@ class GroundParticle final : public StageActor {
 
 class Bubble final : public StageActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    Bubble(StageRuntime &w, RestoreActor)
+        : StageActor(w, {}, 0, false) {}
+#endif
     Bubble(StageRuntime &runtime, const BubbleBirth &b)
         : StageActor(runtime, runtime.allocation, b.gravity, false) {
         worldPosition = b.worldPosition;
@@ -139,6 +157,10 @@ class Bubble final : public StageActor {
 // Original expanding flash 0x80e78/0x61ad0, separate from ordinary particles.
 class ExplosionFlash final : public StageActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    ExplosionFlash(StageRuntime &w, RestoreActor)
+        : StageActor(w, {}, 0, false), fade(0) {}
+#endif
     explicit ExplosionFlash(StageActor &source)
         : ExplosionFlash(source.owner(), source.stagePosition) {}
     ExplosionFlash(StageRuntime &w, neon::vec2d p) : StageActor(w, w.allocation, 0, false) {
@@ -158,6 +180,10 @@ class ExplosionFlash final : public StageActor {
 
 class DeathBanner final : public StageActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    DeathBanner(StageRuntime &w, RestoreActor)
+        : StageActor(w, {}, 0, false), amplitude(0) {}
+#endif
     explicit DeathBanner(StageRuntime &runtime)
         : StageActor(runtime, runtime.allocation, 0, false),
           amplitude(float(runtime.random.range(-.39269908175, .39269908175))) {
@@ -185,6 +211,10 @@ class DeathBanner final : public StageActor {
 };
 class DeathSlide final : public StageActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    DeathSlide(StageRuntime &w, RestoreActor)
+        : StageActor(w, {}, 0, false) {}
+#endif
     explicit DeathSlide(StageRuntime &runtime) : StageActor(runtime, runtime.allocation, 0, false) {
         category = 8;
         sprite = 118;
@@ -1130,4 +1160,78 @@ void StageRuntime::emitHeadbuttParticles(float emission, float strength, neon::D
          goat->emissionRemainder},
         {medium.sampleVolume, medium.splashSoundSuppressed}, emission, strength, rng, *this);
 }
+#ifdef MINO_PERSISTENT_SUSPEND
+namespace suspend {
+template <class IO, class T> void effectFields(IO &io, T &a) {
+    using Actor = std::remove_cv_t<T>;
+    if constexpr (std::is_same_v<Actor, OrdinaryParticle>) {
+        vector(io, a.savedVelocity);
+        io(a.fade, a.opacity, a.spin, a.phase, a.rate);
+        if constexpr (std::is_same_v<IO, mino::RunStateWriter>) {
+            io(uint32_t(a.ramp ? a.ramp->segments + 1 : 0));
+            if (a.ramp)
+                for (int stop = 0; stop <= a.ramp->segments; ++stop)
+                    io(a.ramp->stops[stop]);
+        } else {
+            scalars(io, a.restoredStops, 32);
+            if (a.restoredStops.size() == 1)
+                io.reject();
+            if (a.restoredStops.size() >= 2)
+                a.ramp = ColourRampView{a.restoredStops.data(),
+                                        int32_t(a.restoredStops.size() - 1)};
+        }
+    } else if constexpr (std::is_same_v<Actor, GroundParticle>) {
+        enumeration(io, a.kind, uint32_t(GroundParticleBirth::Kind::Nom));
+        vector(io, a.savedVelocity);
+        io(a.fade, a.opacity, a.spin);
+    } else if constexpr (std::is_same_v<Actor, ExplosionFlash>) {
+        io(a.opacity, a.fade);
+    } else if constexpr (std::is_same_v<Actor, DeathBanner>) {
+        io(a.amplitude);
+    } else if constexpr (std::is_same_v<Actor, DeathSlide>) {
+        io(a.progress);
+    }
+}
+
+template <class T>
+bool writeEffect(mino::RunStateWriter &io, const StageActor &a, ActorKind kind) {
+    if (const auto *effect = dynamic_cast<const T *>(&a)) {
+        io(uint32_t(kind));
+        effectFields(io, *effect);
+        return true;
+    }
+    return false;
+}
+
+template <class T>
+std::unique_ptr<StageActor> readEffect(mino::RunStateReader &io, StageRuntime &w) {
+    auto effect = std::make_unique<T>(w, RestoreActor{});
+    effectFields(io, *effect);
+    return effect;
+}
+
+bool writeRuntimeEffect(mino::RunStateWriter &io, const StageActor &a) {
+    return writeEffect<OrdinaryParticle>(io, a, ActorKind::OrdinaryParticle) ||
+           writeEffect<GroundParticle>(io, a, ActorKind::GroundParticle) ||
+           writeEffect<Bubble>(io, a, ActorKind::Bubble) ||
+           writeEffect<ExplosionFlash>(io, a, ActorKind::ExplosionFlash) ||
+           writeEffect<DeathBanner>(io, a, ActorKind::DeathBanner) ||
+           writeEffect<DeathSlide>(io, a, ActorKind::DeathSlide);
+}
+
+std::unique_ptr<StageActor> readRuntimeEffect(mino::RunStateReader &io, StageRuntime &w,
+                                             ActorKind kind) {
+    switch (kind) {
+    case ActorKind::OrdinaryParticle: return readEffect<OrdinaryParticle>(io, w);
+    case ActorKind::GroundParticle: return readEffect<GroundParticle>(io, w);
+    case ActorKind::Bubble: return readEffect<Bubble>(io, w);
+    case ActorKind::ExplosionFlash: return readEffect<ExplosionFlash>(io, w);
+    case ActorKind::DeathBanner: return readEffect<DeathBanner>(io, w);
+    case ActorKind::DeathSlide: return readEffect<DeathSlide>(io, w);
+    default: return {};
+    }
+}
+} // namespace suspend
+#endif
+
 } // namespace goatup2

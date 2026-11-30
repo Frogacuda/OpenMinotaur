@@ -3,6 +3,10 @@
 #include "particles.h"
 #include "grid_view.h"
 #include <memory>
+namespace mino {
+class RunStateReader;
+class RunStateWriter;
+}
 namespace deflex {
 // The complete original standard sequence, including WHAT A PONG's startup.
 inline constexpr int kPlayableLevelCount = level::kLevelCount;
@@ -37,6 +41,11 @@ class World final : public LevelBirths,
     void updateList(std::list<std::unique_ptr<Entity>> &, Entity *&);
     void contacts(BallFlight &, Entity *);
     void prependHazard(std::unique_ptr<Entity>);
+#ifdef MINO_PERSISTENT_SUSPEND
+    template <class Archive, class State> static void transferRun(Archive &, State &);
+    static bool restoreActors(mino::RunStateReader &, std::list<std::unique_ptr<Entity>> &,
+                              Entity *&, bool targets);
+#endif
 
   public:
     neon::DarwinRandom random;
@@ -59,6 +68,10 @@ class World final : public LevelBirths,
     void tick(bool paused);
     void drawGrid(GridRenderer &, ActorRenderer &, neon::vec2d view, bool paused);
     void drawActors(ActorRenderer &, neon::vec2d view, bool overlay, bool paused);
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool writeSuspendedRun(mino::RunStateWriter &) const;
+    bool restoreSuspendedRun(mino::RunStateReader &);
+#endif
     MainGameBall &ball() {
         return *ball_;
     }

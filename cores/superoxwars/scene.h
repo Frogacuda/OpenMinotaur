@@ -1,6 +1,7 @@
 #pragma once
 #include "terrain.h"
 namespace superoxwars {
+class Frontend;
 class Scene {
   public:
     World &world;
@@ -19,6 +20,7 @@ class Scene {
     float flowerPhase = 0, shotChanceStep = 60.f / 254.f;
     explicit Scene(World &w) : world(w), terrain(w), waves(w) {}
     void start(int level = 0);
+    void connect();
     void tick();
     void beginTick();
     void finishTick();
@@ -27,5 +29,12 @@ class Scene {
     void beginBonus();
     void tallyBonus();
     void nextLevel();
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool writeSuspendedRun(mino::RunStateWriter &) const;
+    bool restoreSuspendedRun(mino::RunStateReader &, Frontend &);
+
+  private:
+    template <class Archive, class State> static void transferRun(Archive &, State &);
+#endif
 };
 } // namespace superoxwars

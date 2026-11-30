@@ -10,6 +10,9 @@
 //   4. draw the effect's output over the whole surface (DrawEffect).
 #include "neon/backend_setup.h"
 #include "startup_screen.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "suspend/scene.h"
+#endif
 #include "neon/controller_session.h"
 #include "neon/sample_audio.h"
 #include "core_api.h"
@@ -167,6 +170,53 @@ class MinotronCore final : public Core {
         surfW_ = s.width;
         surfH_ = s.height;
     }
+
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool canSuspendRun() const override {
+        const auto *g = game();
+        return g && g->grid && g->players && g->state == 4 && !g->demo && g->running &&
+               !g->paused && g->deathPauseFrames >= 0 && g->shellCommand == 0 &&
+               !g->resumeResetRequested && !pauseRequest_ && !startup_.blocking();
+    }
+    bool captureSuspendedRun(std::vector<uint8_t> &state) const override {
+        if (!canSuspendRun())
+            return false;
+        RunStateWriter io(state);
+        io(uint32_t(1), acc_, waves_.beat);
+        minotron::module::PresentationObserver::suspendedState(io, presentation_);
+        return writeSuspendedScene(io, *game());
+    }
+    bool restoreSuspendedRun(const std::vector<uint8_t> &state) override {
+        auto *g = game();
+        if (!g || g->state != 1 || g->frameCount != 0)
+            return false;
+        RunStateReader io(state);
+        uint32_t version = 0;
+        double accumulator = 0;
+        int beat = 0;
+        io(version, accumulator, beat);
+        minotron::module::PresentationObserver presentation;
+        minotron::module::PresentationObserver::suspendedState(io, presentation);
+        if (!io.valid() || version != 1 || accumulator < 0 || accumulator >= kTick ||
+            beat < 0 || beat > 800)
+            return false;
+        auto bind = renderState_.bind();
+        for (auto *stack = effect_->stacks; stack && !g->grid; stack = stack->nextStack)
+            for (auto *module = stack->modules; module && !g->grid; module = module->next)
+                if (auto *grid = dynamic_cast<cellGrid *>(module); grid && grid->initialised)
+                    gameHost_.attachTextGrid(*grid);
+        if (!restoreSuspendedScene(io, *g))
+            return false;
+        g->saveData = save_.data();
+        acc_ = accumulator;
+        waves_.beat = beat;
+        bgc_ = g->bgColour;
+        presentation_ = std::move(presentation);
+        startup_.release();
+        host_->startupPresentationFinished();
+        return true;
+    }
+#endif
 
     void frame(double dt) override {
         if (startup_.frame(dt))

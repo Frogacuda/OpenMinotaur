@@ -6,6 +6,7 @@
 #include "native_cannons.h"
 #include <string>
 #include <functional>
+namespace mino { class RunStateWriter; class RunStateReader; }
 namespace gr::reconstruction::ios {
 // Source-led implementation of ac's actual script language. It does
 // not call the former Gameplay/WaveScript implementation.
@@ -17,6 +18,9 @@ class LevelProgram {
     void step(int32_t priorLive, const std::function<void(int32_t, int32_t)> &launch);
 
   private:
+#ifdef MINO_PERSISTENT_SUSPEND
+    friend class Campaign;
+#endif
     size_t pc_ = 0;
     struct Loop {
         size_t pc;
@@ -39,6 +43,12 @@ class Campaign final : public HeadWorld {
                       bool survivalMode = false, int32_t score = 0,
                       DarwinRandom *sharedRandom = nullptr);
     ~Campaign();
+#ifdef MINO_PERSISTENT_SUSPEND
+    struct Restore {};
+    Campaign(Restore, std::function<Vec2(int32_t)>, DarwinRandom *);
+    bool writeSuspendedRun(mino::RunStateWriter &) const;
+    bool restoreSuspendedRun(mino::RunStateReader &);
+#endif
     void tick(Vec2 directDisplacement);
     void updatePalette(const std::array<Rgba, 33> &);
     State state() const {

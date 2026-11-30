@@ -7,6 +7,9 @@
 #include "stage_frontend.h"
 #include "campaign_actors.h"
 #include "neon/entity_list.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "suspend_state.h"
+#endif
 #ifdef GOATUP2_RESOURCE_CATALOG
 #include "neon/resource_catalog.h"
 #endif
@@ -52,6 +55,56 @@ std::unique_ptr<StageRuntime> arena(bool water = false, bool floor = false) {
     runtime->spawnGoat({0, 0}, false, {1, 26. / 30.});
     return runtime;
 }
+#ifdef MINO_PERSISTENT_SUSPEND
+void suspendedActorGraph() {
+    auto w = arena(false, true);
+    auto *platform = new EnemyActor(*w, {0, 0}, 8, 9);
+    neon::entities::prepend<StageActor>(w->enemies, *platform);
+    platform->worldPosition = {0, 0};
+    w->goat->stagePosition = w->goat->worldPosition = {0, -.02};
+    w->goat->resting = true;
+    platform->hitBy(w->goat.get());
+    CHECK(w->goat->riding == platform && platform->riderAttached);
+    w->spawnKid({0, -.1}, false);
+    w->spawnExit({.1, 0});
+    w->goat->checkpoints.record({.015, .09}, -.0002f);
+    w->working[54 * 100 + 49] = 0;
+    w->explode(*w->goat, 8);
+    w->showScore(*w->goat, 150, 3, 3, 0);
+    StageParticleBirth particle;
+    particle.colourRamp = headbuttColourRamp();
+    particle.phase = .25f;
+    particle.phaseRate = .0625f;
+    particle.stagePosition = {-.1, -.1};
+    w->adoptImpact(particle);
+
+    auto snapshot = [](const StageRuntime &world) {
+        std::vector<uint8_t> state;
+        mino::RunStateWriter io(state);
+        CHECK(suspend::writeWorld(io, world));
+        return state;
+    };
+    auto state = snapshot(*w);
+    mino::RunStateReader io(state);
+    auto resumed = suspend::readWorld(io);
+    CHECK(resumed && io.complete() && snapshot(*resumed) == state);
+    CHECK(resumed->goat->riding == resumed->enemies && resumed->goat->riding != platform &&
+          resumed->goat->riding->riderAttached && &resumed->goat->riding->owner() == resumed.get());
+    CHECK(resumed->contactObjects->next->prev == resumed->contactObjects &&
+          resumed->initialWorking != resumed->working);
+
+    for (uint32_t tick = 1; tick <= 100; ++tick) {
+        const int jump = tick == 2 ? 1 : 0;
+        w->advanceLocomotion(0, jump, tick, uint8_t(tick));
+        resumed->advanceLocomotion(0, jump, tick, uint8_t(tick));
+        CHECK(snapshot(*w) == snapshot(*resumed));
+    }
+
+    state.pop_back();
+    mino::RunStateReader truncated(state);
+    CHECK(!suspend::readWorld(truncated));
+}
+#endif
 void groundJumpAndEffects() {
     auto w = arena();
     for (int column = 0; column < 100; ++column)
@@ -1695,6 +1748,9 @@ int main(int argc, char **argv) {
         sourceStarfieldIntegration();
         devicesEnemiesAndRewards();
         platformRidingAndEnemyProjectiles();
+#ifdef MINO_PERSISTENT_SUSPEND
+        suspendedActorGraph();
+#endif
         laterMachineFamilies();
         secondCampaignFamilies();
         thirdCampaignFamilies();

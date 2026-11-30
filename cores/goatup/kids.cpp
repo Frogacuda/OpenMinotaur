@@ -1,4 +1,7 @@
 #include "kids.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "suspend_state.h"
+#endif
 #include "original_tables.h"
 #include "neon/entity_list.h"
 #include <algorithm>
@@ -19,6 +22,13 @@ struct Kids::Kid {
     Vec2 velocity{};
     int ordinal = 0, platform = -1, remaining = 0;
     explicit Kid(Kids &k) : owner(k) {}
+#ifdef MINO_PERSISTENT_SUSPEND
+    template <class Archive, class State> static void transferRun(Archive &io, State &s) {
+        suspend::actorDraw(io, s.image);
+        suspend::point(io, s.velocity);
+        io(s.dead, s.released, s.touching, s.ordinal, s.platform, s.remaining);
+    }
+#endif
     void run() {
         auto &c = owner.context_;
         auto &state = owner.state_;
@@ -83,6 +93,20 @@ struct Kids::Kid {
         }
     }
 };
+
+#ifdef MINO_PERSISTENT_SUSPEND
+void Kids::writeSuspendedRun(mino::RunStateWriter &io) const {
+    suspend::writeList(io, kids_, Kid::transferRun<mino::RunStateWriter, const Kid>);
+}
+
+bool Kids::restoreSuspendedRun(mino::RunStateReader &io) {
+    return suspend::readList(io, kids_, [&] { return std::make_unique<Kid>(*this); },
+                             [](auto &archive, Kid &kid) {
+                                 Kid::transferRun(archive, kid);
+                                 return kid.ordinal > 0;
+                             });
+}
+#endif
 Kids::~Kids() {
     reset();
 }

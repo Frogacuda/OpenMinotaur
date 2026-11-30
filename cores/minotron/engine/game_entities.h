@@ -51,6 +51,9 @@ class playerMinotaur : public entity {
 class aiDroid : public playerMinotaur {
   public:
     explicit aiDroid(theGame *g);
+#ifdef MINO_PERSISTENT_SUSPEND
+    explicit aiDroid(theGame::Restore) {}
+#endif
     void run() override;
 
     float aimAngle = 0;   // 0x41e4

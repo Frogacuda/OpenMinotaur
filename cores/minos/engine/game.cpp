@@ -1,5 +1,8 @@
 // game.cpp - Caverns of Minos theGame for the minos core (see game.h for status).
 #include "game.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "suspended_run.h"
+#endif
 #include "neon_audio.h"
 #include "neon_resources.h"
 #include "cavern_draw_emit.h"
@@ -258,6 +261,98 @@ void theGame::startGame() {
         play.byte31e = true;
     } // development: as after the goal (BGEs)
 }
+
+#ifdef MINO_PERSISTENT_SUSPEND
+bool theGame::writeSuspendedRun(mino::RunStateWriter &io) const {
+    io(rand_.state(), word9dc_, inputFlipped, volume, launches, fbRot, fbX, fbY, flash);
+    for (int k = 0; k < 4; ++k)
+        io(flash_.lit[k], flash_.watched[k], flash_.seen[k]);
+    io(profile_->leftPhase, profile_->rightPhase, profile_->leftDepth, profile_->rightDepth);
+    minos::suspend::writeMap(io, *map_);
+    return minos::suspend::writePlay(io, play);
+}
+
+bool theGame::restoreSuspendedRun(mino::RunStateReader &io) {
+    struct PendingPlay : minos::PlayState {
+        ~PendingPlay() override {
+            if (!installed)
+                resetLists(0);
+        }
+        bool installed = false;
+    } next;
+    auto map = std::make_unique<StripMap>();
+    auto profile = std::make_unique<WallProfile>();
+    FlashChannels channels{};
+    uint32_t seed = 0;
+    int32_t word = 0;
+    int gain = 0, spawnCount = 0;
+    bool flipped = false;
+    float rotation = 0, x = 0, y = 0, flashLevel = 0;
+    io(seed, word, flipped, gain, spawnCount, rotation, x, y, flashLevel);
+    for (int k = 0; k < 4; ++k)
+        io(channels.lit[k], channels.watched[k], channels.seen[k]);
+    io(profile->leftPhase, profile->rightPhase, profile->leftDepth, profile->rightDepth);
+    if (!minos::suspend::readMap(io, *map) || !minos::suspend::readPlay(io, next, play, *this) ||
+        !io.complete())
+        return false;
+
+    // These values are process-owned. The run recovers the actors and map that use them.
+    next.hud = hud_.get();
+    next.rand = &rand_;
+    next.map = map.get();
+    next.flash = &flash_;
+    next.cavern = &kCavernDefinitions[next.cavernIndex];
+    next.spriteSize = play.spriteSize;
+    next.createShip = play.createShip;
+    next.goGameOverHook = play.goGameOverHook;
+    next.newLevelHook = play.newLevelHook;
+    next.pausePressed = play.pausePressed;
+    next.stateHook = play.stateHook;
+    for (int board = 0; board < 400; board += 100) {
+        next.prefs[board] = std::max(next.prefs[board], play.prefs[board]);
+        next.prefs[board + 1] = std::max(next.prefs[board + 1], play.prefs[board + 1]);
+        for (int c = 0; c < kCavernCount; ++c) {
+            const int score = board + 0x10 + c, lives = board + 0x30 + c;
+            if (play.prefs[score] > next.prefs[score] ||
+                (play.prefs[score] == next.prefs[score] && play.prefs[lives] > next.prefs[lives])) {
+                next.prefs[score] = play.prefs[score];
+                next.prefs[lives] = play.prefs[lives];
+            }
+        }
+    }
+
+    reset(0);
+    static_cast<minos::PlayState &>(play) = std::move(next);
+    next.installed = true;
+    for (size_t i = 0; i < std::size(play.slots); ++i)
+        if (play.slots[i].text)
+            play.slots[i].text = play.restoredMessages[i].c_str();
+    rand_.seed(seed);
+    word9dc_ = word;
+    inputFlipped = flipped;
+    volume = gain;
+    launches = spawnCount;
+    fbRot = rotation;
+    fbX = x;
+    fbY = y;
+    flash = flashLevel;
+    flash_ = channels;
+    profile_ = std::move(profile);
+    map_ = std::move(map);
+    map_->setCavern(play.cavern, play.cavern->zoneLength);
+    map_->bind(this, profile_.get(), &flash_, &word9dc_);
+    gridPending_ = false;
+    devEntry_ = false;
+    if (grid) {
+        grid->setSize(0x14, 0x1e);
+        grid->cls();
+        grid->clattr();
+        grid->typeSkip = &play.touchDown[0];
+    }
+    sync();
+    return true;
+}
+#endif
 
 void theGame::run() {
     if (!play.hud && grid) {

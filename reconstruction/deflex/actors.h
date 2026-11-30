@@ -117,10 +117,17 @@ struct NumberedTarget : Entity {
     int draw(ActorContext &context, ActorRenderer &renderer, neon::vec2d view) override;
 
   private:
+    friend class World;
+    NumberedTarget() = default;
     void encode(float number);
     void drawNumber(ActorRenderer &renderer, neon::vec2d view);
 };
 struct Hazard : Entity {
+  private:
+    friend class World;
+    Hazard() = default;
+
+  public:
     int variant = 0, motionMode = 0, damage = 5;
     uint32_t movementFlags = 11;
     float angleBias = 0, oscillation = 0;
@@ -134,6 +141,11 @@ struct Hazard : Entity {
     }
 };
 struct Weight : Entity {
+  private:
+    friend class World;
+    Weight() = default;
+
+  public:
     neon::vec2d restPosition;
     int phase = 0;
     explicit Weight(neon::vec2d position);
@@ -144,6 +156,11 @@ struct Weight : Entity {
     }
 };
 struct Bomb : Entity {
+  private:
+    friend class World;
+    Bomb() = default;
+
+  public:
     float oscillation = 0;
     Bomb(ActorContext &context, neon::vec2d position);
     void run(ActorContext &context) override;
@@ -159,6 +176,11 @@ struct PongBall : Entity {
     void hitBy(ActorContext &context, BallFlight &) override;
 };
 struct PongBat : Entity {
+  private:
+    friend class World;
+    PongBat() = default;
+
+  public:
     explicit PongBat(double x);
     void run(ActorContext &context) override;
     void hitBy(ActorContext &context, BallFlight &) override;

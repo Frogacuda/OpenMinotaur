@@ -225,6 +225,13 @@ class Core {
     virtual void mixAudio(float *out, int frames) = 0;      // audio thread
     virtual void pause(bool paused) = 0;                    // app backgrounded / menu open
     virtual void save() = 0;                                // persist now (may be killed)
+#ifdef MINO_PERSISTENT_SUSPEND
+    // Collection suspend is explicitly requested during a live run. State must
+    // be owned by the core, portable across processes and versioned by the core.
+    virtual bool canSuspendRun() const { return false; }
+    virtual bool captureSuspendedRun(std::vector<uint8_t> &) const { return false; }
+    virtual bool restoreSuspendedRun(const std::vector<uint8_t> &) { return false; }
+#endif
     // Esc / Android back: true if the game used it (e.g. paused itself);
     // otherwise the platform leaves the game.
     virtual bool back() {

@@ -10,18 +10,22 @@
 #include "shell_audio.h"
 #include "achievements.h"
 #include <array>
+#include <functional>
 #include <string>
 #include <vector>
 
 namespace mino {
 
 class Display;
+class InGameMenu;
 
 class Launcher final : public Core {
   public:
     enum class Action {
         None,
         Launch,
+        ResumeRun,
+        StartNewRun,
         Quit,
         Donate,
         SettingsChanged,
@@ -38,6 +42,9 @@ class Launcher final : public Core {
     };
 
     void setPaths(const std::string &prefDir);
+    void setSuspendedRunLookup(std::function<bool(const std::string &)> lookup) {
+        suspendedRunLookup_ = std::move(lookup);
+    }
     void setShellAudio(ShellAudio &audio) {
         audio_ = &audio;
     }
@@ -53,6 +60,8 @@ class Launcher final : public Core {
     void returnHome(bool entrance = true);
     void selectGame(const std::string &id);
     void showMessage(const std::string &title, const std::string &message);
+    bool offerSuspendedGame(const std::string &id);
+    void setVectorMenu(InGameMenu &menu) { vectorMenu_ = &menu; }
     Request takeRequest();
     void key(int dx, int dy, bool select, bool back);
     // The host supplies real startup frames; negative progress ends that launch.
@@ -101,6 +110,9 @@ class Launcher final : public Core {
     Page page() const {
         return navigation_.screen();
     }
+    bool showingResumePrompt() const {
+        return page() == Page::Message && !messageScreen_.suspendedGame.empty();
+    }
     int &focus() {
         return navigation_.focus();
     }
@@ -121,6 +133,7 @@ class Launcher final : public Core {
     void drawAppLaunch();
     void activateHome();
     void activateGame();
+    void requestGame(const std::string &id);
     void activateAbout();
     void moveOptions(int dx, int dy);
     void moveAbout(int dx, int dy);
@@ -287,7 +300,11 @@ class Launcher final : public Core {
     } gameScreen_;
     struct MessageScreenState {
         std::string title, body;
+        std::string suspendedGame;
     } messageScreen_;
+    std::function<bool(const std::string &)> suspendedRunLookup_;
+    InGameMenu *vectorMenu_ = nullptr;
+    bool resumeOverlayDrawn_ = false;
     struct OptionsScreenState {
         int tab = 0;
     } optionsScreen_;

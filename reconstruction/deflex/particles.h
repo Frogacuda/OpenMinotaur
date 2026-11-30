@@ -30,6 +30,7 @@ struct Particle : Entity {
 };
 enum class ParticleLayer { World, Overlay }; // source lists +1bc and +1c4
 class Particles {
+    friend class World;
     std::list<Particle> world_, overlay_;
     std::list<Particle> &list(ParticleLayer layer) {
         return layer == ParticleLayer::World ? world_ : overlay_;

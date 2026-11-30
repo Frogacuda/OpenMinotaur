@@ -6,6 +6,9 @@ namespace Neon_Internals {
 // ------------------------------------------------------------- random -----
 
 static uint32_t gRandState = 1;
+#ifdef MINO_PERSISTENT_SUSPEND
+uint32_t neonRandomState() { return gRandState; }
+#endif
 
 void neonSrand(uint32_t seed) {
     gRandState = seed;

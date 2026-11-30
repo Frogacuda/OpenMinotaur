@@ -33,8 +33,15 @@ class World {
     void tick(const ClimbInput &);
     void prepareBackground(std::vector<ActorDraw> &);
     void prepareForeground(std::vector<ActorDraw> &);
+#ifdef MINO_PERSISTENT_SUSPEND
+    void writeSuspendedRun(mino::RunStateWriter &) const;
+    bool restoreSuspendedRun(mino::RunStateReader &);
+#endif
 
   private:
+#ifdef MINO_PERSISTENT_SUSPEND
+    template <class Archive, class State> static void transferRun(Archive &, State &);
+#endif
     bool touching_ = false;
     int kidReleaseTicks_ = 0;
     float bridgeFeedback_ = 0;

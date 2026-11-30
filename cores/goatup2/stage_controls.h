@@ -5,6 +5,9 @@
 #include "neon/device_motion.h"
 
 namespace goatup2 {
+#ifdef MINO_PERSISTENT_SUSPEND
+namespace suspend { struct Access; }
+#endif
 enum class TouchHand { MovementLeft, MovementRight };
 struct StageIntent {
     double movement = 0;
@@ -13,6 +16,9 @@ struct StageIntent {
 // Touch keeps source scaling/friction with stable region ownership and return
 // strokes. Controllers enter directly as intent, independently of touches or tilt.
 class StageControls {
+#ifdef MINO_PERSISTENT_SUSPEND
+    friend struct suspend::Access;
+#endif
   public:
     void pads(const neon::input::ControllerState *, int count);
     void touch(neon::input::TouchPhase, uint32_t id, neon::vec2d normalizedPoint);

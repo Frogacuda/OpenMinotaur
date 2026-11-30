@@ -2,12 +2,18 @@
 #include "world.h"
 namespace superoxwars {
 struct Explosion : GameEntity {
+#ifdef MINO_PERSISTENT_SUSPEND
+    Explosion(World &w, RestoreActor) : GameEntity(w) {}
+#endif
     float opacity = 1, fade = .1f, growth = 1.06f;
     Explosion(World &, Vec2, float radius, float fade, float growth);
     void run() override;
 };
 // floatingScore 455f8/457a0/45834 uses the original numeral sprite strip.
 struct FloatingScore : GameEntity {
+#ifdef MINO_PERSISTENT_SUSPEND
+    FloatingScore(World &w, RestoreActor) : GameEntity(w) {}
+#endif
     std::string digits;
     int paletteSlot = 0;
     float opacity = 1;

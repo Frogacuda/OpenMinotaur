@@ -3,6 +3,9 @@
 #include "stage_runtime.h"
 
 namespace goatup2 {
+#ifdef MINO_PERSISTENT_SUSPEND
+namespace suspend { struct Access; }
+#endif
 // Prepared normalized geometry; the shared renderer scales it into its target.
 // Tile UVs address the original 512-square grunt atlas directly. Sprite frames
 // already include the source's two whole-page entries.
@@ -20,6 +23,9 @@ struct StageDraw {
 // The 3-D point list embedded at original game +119c. This differs from the
 // earlier titles' particle stars; it shares the original 2-D sprite submission.
 class StageStarfield {
+#ifdef MINO_PERSISTENT_SUSPEND
+    friend struct suspend::Access;
+#endif
   public:
     struct Point {
         double x, y, z, size;
@@ -45,6 +51,9 @@ class StageStarfield {
     neon::vec2d cameraPosition_{0, 0}; // +30/+38; retained when points are rebuilt
 };
 class StagePresentation {
+#ifdef MINO_PERSISTENT_SUSPEND
+    friend struct suspend::Access;
+#endif
   public:
     StagePresentation();
     StageCamera camera;

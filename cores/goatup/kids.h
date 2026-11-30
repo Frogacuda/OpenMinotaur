@@ -21,6 +21,10 @@ class Kids {
     void draw(std::vector<ActorDraw> &) const;
     void reset();
     int count() const;
+#ifdef MINO_PERSISTENT_SUSPEND
+    void writeSuspendedRun(mino::RunStateWriter &) const;
+    bool restoreSuspendedRun(mino::RunStateReader &);
+#endif
 
   private:
     struct Kid;

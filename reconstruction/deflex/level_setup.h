@@ -8,6 +8,7 @@
 
 namespace deflex {
 class LevelDefinition {
+    friend class World;
     std::array<uint8_t, level::kRecordSize> bytes_;
 
   public:

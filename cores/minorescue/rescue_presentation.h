@@ -14,6 +14,15 @@ class PresentationObserver {
     mino::PresentationState sample(const Neon_Internals::spaceWars *) const;
     mino::PresentationState widgets(const Neon_Internals::spaceWars *) const;
 
+#ifdef MINO_PERSISTENT_SUSPEND
+    template <class IO, class P> static void suspendedState(IO &io, P &p) {
+        io(p.lives_, p.hits_, p.session_, p.center_, p.rescued_, p.active_, p.betweenLevels_,
+           p.minesSeen_, p.livesLost_, p.minotaursLost_, p.levelRescue_.earned,
+           p.levelRescue_.reference, p.gameRescue_.earned, p.gameRescue_.reference,
+           p.heading_, p.boost_);
+    }
+#endif
+
   private:
     struct CraftState {
         int joy = 0, hp = 0, life = 0;

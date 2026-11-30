@@ -36,7 +36,7 @@ struct DeflectorButton {
     int flashFrames = 50;        // +10
     bool contactLatch = false, dead = false;
 
-    explicit DeflectorButton(int side);
+    explicit DeflectorButton(int side = 0);
     void run(DeflectorInput &input, DeflectorServices &services);
 };
 } // namespace deflex

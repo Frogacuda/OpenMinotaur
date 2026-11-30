@@ -29,6 +29,7 @@ class Frontend {
     float playRowOffset = -.5f;
     void enter(Screen);
     void attach(World &, Scene &);
+    void connect(World &, Scene &);
     void command(World &, Scene &, uint32_t edge);
     void activate(World &, int action);
     void run(World &, Scene &);
@@ -60,8 +61,15 @@ class Frontend {
     int pauseAction(int index) const {
         return index == 0 ? 5 : index == 1 ? 7 : index == 2 && tiltChoiceVisible() ? 8 : 6;
     }
+#ifdef MINO_PERSISTENT_SUSPEND
+    void writeSuspendedRun(mino::RunStateWriter &) const;
+    bool restoreSuspendedRun(mino::RunStateReader &);
+#endif
 
   private:
+#ifdef MINO_PERSISTENT_SUSPEND
+    template <class Archive, class State> static void transferRun(Archive &, State &);
+#endif
     bool motionAvailable_ = false, controllerConnected_ = false;
     std::deque<int> goals_;
     std::vector<TextLine> writes_;

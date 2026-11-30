@@ -1,5 +1,8 @@
 #include "native_classic.h"
 #include "native_classic_tables.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "run_state_io.h"
+#endif
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -93,6 +96,52 @@ Classic::Classic(DarwinRandom *shared) : random_(shared ? shared : &ownRandom_) 
     initOldGR();
     title();
 }
+
+#ifdef MINO_PERSISTENT_SUSPEND
+bool Classic::runInProgress() const {
+    return state_ == State::Playing || state_ == State::Dying || state_ == State::BetweenGrids;
+}
+
+template <typename Archive, typename Game> void Classic::transferRun(Archive &io, Game &game) {
+    io(game.grid_, game.lives_, game.score_, game.high_, game.remaining_, game.spawnTimer_,
+       game.fireTimer_, game.clock_, game.side_, game.goalsDone_, game.zapY_, game.zapX_,
+       game.zap_, game.zapTimer_, game.transition_, game.ship_.x, game.ship_.y,
+       game.bullet_.x, game.bullet_.y, game.screen_.cells);
+    for (auto &f : game.screen_.floats)
+        io(f.background, f.ink, f.x, f.y, f.scaleX, f.scaleY, f.angle);
+    for (auto &p : game.pedes_)
+        io(p.length, p.head.x, p.head.y, p.speed, p.x, p.y, p.direction);
+    for (auto &b : game.bombs_)
+        io(b.x, b.y);
+}
+
+void Classic::writeSuspendedRun(mino::RunStateWriter &io) const {
+    io(int32_t(state_), random_->state());
+    transferRun(io, *this);
+}
+
+bool Classic::restoreSuspendedRun(mino::RunStateReader &io) {
+    Classic candidate = *this;
+    int32_t state = 0;
+    uint32_t random = 0;
+    io(state, random);
+    candidate.state_ = State(state);
+    transferRun(io, candidate);
+    if (!io.complete() || !candidate.runInProgress() || candidate.grid_ < 1 ||
+        candidate.grid_ > 32 || candidate.lives_ < 0 || candidate.lives_ > 9 ||
+        std::any_of(candidate.pedes_.begin(), candidate.pedes_.end(), [](const Pede &p) {
+            return p.length < 0 || size_t(p.length) > p.x.size();
+        }))
+        return false;
+
+    candidate.rules_ = vicRules(candidate.grid_);
+    candidate.sounds_.clear();
+    candidate.achievements_.clear();
+    *this = std::move(candidate);
+    random_->seed(random);
+    return true;
+}
+#endif
 // iOS 0x46358. The spawn side and slot body storage survive grid resets.
 void Classic::initOldGR() {
     screen_.clear();

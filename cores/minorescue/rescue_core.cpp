@@ -11,6 +11,9 @@
 #include "neon/backend_setup.h"
 #include "startup_screen.h"
 #include "neon/controller_session.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "suspend/scene.h"
+#endif
 #include "neon/sample_audio.h"
 #include "rescue_game_host.h"
 #include "rescue_presentation.h"
@@ -151,6 +154,51 @@ class RescueCore final : public Core {
         surfW_ = s.width;
         surfH_ = s.height;
     }
+
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool canSuspendRun() const override {
+        const auto *g = game();
+        return g && g->grid && g->players && g->state == 4 && g->running && !g->demo &&
+               !g->paused && !g->resetRequest && g->shellCommand == 0 && !pauseRequest_ &&
+               !startup_.blocking();
+    }
+    bool captureSuspendedRun(std::vector<uint8_t> &state) const override {
+        if (!canSuspendRun())
+            return false;
+        RunStateWriter io(state);
+        io(uint32_t(1), acc_, waves_.beat);
+        minorescue::module::PresentationObserver::suspendedState(io, presentation_);
+        return writeSuspendedScene(io, *game());
+    }
+    bool restoreSuspendedRun(const std::vector<uint8_t> &state) override {
+        auto *g = game();
+        if (!g || g->state != 1 || g->inited)
+            return false;
+        RunStateReader io(state);
+        uint32_t version = 0;
+        double accumulator = 0;
+        int beat = 0;
+        io(version, accumulator, beat);
+        minorescue::module::PresentationObserver presentation;
+        minorescue::module::PresentationObserver::suspendedState(io, presentation);
+        auto bind = renderState_.bind();
+        // The effect normally binds the grid on its first draw. Resume needs
+        // the already initialized grid before the first gameplay tick.
+        for (auto *stack = effect_->stacks; stack && !g->grid; stack = stack->nextStack)
+            for (auto *module = stack->modules; module && !g->grid; module = module->next)
+                if (auto *grid = dynamic_cast<cellGrid *>(module); grid && grid->initialised)
+                    gameHost_.attachTextGrid(*grid);
+        if (!io.valid() || version != 1 || accumulator < 0 || accumulator >= kTick ||
+            beat < 0 || beat > 800 || !restoreSuspendedScene(io, *g))
+            return false;
+        acc_ = accumulator;
+        waves_.beat = beat;
+        presentation_ = std::move(presentation);
+        startup_.release();
+        host_->startupPresentationFinished();
+        return true;
+    }
+#endif
 
     void frame(double dt) override {
         if (startup_.frame(dt))

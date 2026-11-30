@@ -190,6 +190,11 @@ class _particle : public entity {
 class theGame : public controlBlock {
   public:
     theGame();
+#ifdef MINO_PERSISTENT_SUSPEND
+    struct Restore {};
+    explicit theGame(Restore) {}
+    theGame &operator=(theGame &&) noexcept = default;
+#endif
     ~theGame() override;
 
     void _draw(sprite *spr, vec2d size) override;

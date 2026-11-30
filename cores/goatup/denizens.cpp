@@ -1,4 +1,7 @@
 #include "denizens.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "suspend_state.h"
+#endif
 #include "neon/entity_list.h"
 #include "neon/entity_motion.h"
 #include <cmath>
@@ -86,6 +89,20 @@ struct Denizens::Actor {
     bool touching = false;
     Vec2 angularPosition{};
     float eggEnergy = 0, eggDecay = 0, spin = 0;
+#ifdef MINO_PERSISTENT_SUSPEND
+    explicit Actor(Denizens &o)
+        : owner(o), c(o.context_), kind(PlatformBirth::Kind::Bonus), platform(nullptr) {}
+    template <class Archive, class State> static void transferRun(Archive &io, State &s) {
+        suspend::actorDraw(io, s.draw);
+        suspend::point(io, s.originalScale);
+        suspend::point(io, s.velocity);
+        suspend::point(io, s.angularPosition);
+        io(s.dead, s.surfaceAngle, s.alpha, s.floatOffset, s.drawSkip, s.state, s.bonusIndex,
+           s.floating, s.heartTimer, s.heartRate, s.bobPhase, s.rockPhase, s.knocked, s.groundTile,
+           s.gravity, s.poisonGravity, s.travelDistance, s.type, s.lastTile, s.touching,
+           s.eggEnergy, s.eggDecay, s.spin);
+    }
+#endif
     Actor(Denizens &o, const PlatformBirth &birth)
         : owner(o), c(o.context_), kind(birth.kind), platform(birth.platform),
           surfaceAngle(birth.angle), bonusIndex(birth.bonusIndex) {
@@ -1053,6 +1070,34 @@ struct Denizens::Actor {
         }
     }
 };
+
+#ifdef MINO_PERSISTENT_SUSPEND
+void Denizens::writeSuspendedRun(mino::RunStateWriter &io) const {
+    const auto writeActor = [&](auto &archive, const Actor &actor) {
+        archive(int(actor.kind), suspend::platformSlot(context_.game.tower, actor.platform));
+        Actor::transferRun(archive, actor);
+    };
+    suspend::writeList(io, actors_, writeActor);
+    suspend::writeList(io, bits_, writeActor);
+}
+
+bool Denizens::restoreSuspendedRun(mino::RunStateReader &io) {
+    const auto makeActor = [&] { return std::make_unique<Actor>(*this); };
+    const auto readActor = [&](auto &archive, Actor &actor) {
+        int kind = -1, slot = -1;
+        archive(kind, slot);
+        if (kind < 0 || kind > int(PlatformBirth::Kind::PlatformBit) ||
+            !suspend::bindPlatform(context_.game.tower, slot, actor.platform))
+            return false;
+        actor.kind = PlatformBirth::Kind(kind);
+        Actor::transferRun(archive, actor);
+        return actor.groundTile < PlatformTiles && actor.bonusIndex >= -1 &&
+               actor.bonusIndex < 512;
+    };
+    return suspend::readList(io, actors_, makeActor, readActor) &&
+           suspend::readList(io, bits_, makeActor, readActor);
+}
+#endif
 Denizens::Denizens(DenizenContext &context) : context_(context) {}
 Denizens::~Denizens() {
     reset();

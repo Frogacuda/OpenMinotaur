@@ -289,9 +289,58 @@ class MinosCore final : public Core {
         dev_.SetBackbuffer(s.framebuffer, kLogicalW, kLogicalH, s.width, s.height);
     }
 
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool canSuspendRun() const override {
+        const auto *g = game();
+        return g && g->state == 4 && g->play.runState == 4 && g->play.shipList &&
+               !g->play.paused && !g->play.muted && !g->play.gameOver && !g->play.gameFinished &&
+               !g->play.exitToLauncherRequested && g->play.running && !suspended_ &&
+               scorePage_ == ScorePage::Closed && !startup_.blocking();
+    }
+    bool captureSuspendedRun(std::vector<uint8_t> &state) const override {
+        if (!canSuspendRun())
+            return false;
+        RunStateWriter io(state);
+        io(uint32_t(1), acc_, waves_.beat, inputArmed_, motion_.previousSample());
+        return game()->writeSuspendedRun(io);
+    }
+    bool restoreSuspendedRun(const std::vector<uint8_t> &state) override {
+        auto *g = game();
+        if (!g || g->state != 1 || g->frameCount != 0)
+            return false;
+        RunStateReader io(state);
+        uint32_t version = 0;
+        double accumulator = 0, previousMotion = 0;
+        int beat = 0;
+        bool armed = false;
+        io(version, accumulator, beat, armed, previousMotion);
+        if (!io.valid() || version != 1 || accumulator < 0 || accumulator >= kTick ||
+            beat < 0 || beat > 800 || !g->restoreSuspendedRun(io))
+            return false;
+        acc_ = accumulator;
+        waves_.beat = beat;
+        inputArmed_ = armed;
+        motion_.restorePreviousSample(previousMotion);
+        startup_.release();
+        host_->startupPresentationFinished();
+        awaitingRunFrame_ = true;
+        return true;
+    }
+#endif
+
     void frame(double dt) override {
         if (startup_.frame(dt))
             return;
+#ifdef MINO_PERSISTENT_SUSPEND
+        if (awaitingRunFrame_) {
+            const double elapsed = suspended_ ? 0.0 : std::min(dt, 0.25);
+            if (acc_ + elapsed < kTick) {
+                acc_ += elapsed;
+                return;
+            }
+            awaitingRunFrame_ = false;
+        }
+#endif
         auto bind = renderState_.bind();
         if (!suspended_)
             if (auto *g = game())
@@ -893,6 +942,9 @@ class MinosCore final : public Core {
     SampleMixer mixer_;
     double acc_ = 0;
     bool drawn_ = false;
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool awaitingRunFrame_ = false;
+#endif
 };
 
 const CoreInfo kInfo = {"minos",         "Caverns of Minos", kLogicalW,  kLogicalH,

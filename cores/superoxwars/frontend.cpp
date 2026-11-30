@@ -1,4 +1,7 @@
 #include "frontend.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "suspend_state.h"
+#endif
 #include "original_tables.h"
 #include "core_api.h"
 #include <algorithm>
@@ -214,6 +217,41 @@ void retireButtons(World &w) {
             e->dead = true;
 }
 } // namespace
+#ifdef MINO_PERSISTENT_SUSPEND
+bool suspend::writeFrontendActor(mino::RunStateWriter &io, const Entity &actor) {
+    if (const auto *label = dynamic_cast<const Label *>(&actor)) {
+        io(uint32_t(LocalActor::Label));
+        base(io, *label);
+        io(label->remaining);
+        return true;
+    }
+    if (const auto *button = dynamic_cast<const Button *>(&actor)) {
+        io(uint32_t(LocalActor::Button));
+        base(io, *button);
+        io(button->action, button->baseRadius, button->opacity, button->down);
+        return true;
+    }
+    return false;
+}
+std::unique_ptr<Entity> suspend::readFrontendActor(mino::RunStateReader &io, World &world,
+                                                  Frontend &frontend, LocalActor kind) {
+    if (kind == LocalActor::Label) {
+        auto actor = std::make_unique<Label>(world, 0, Vec2{}, 0.f, Vec2{});
+        base(io, *actor);
+        io(actor->remaining);
+        return actor;
+    }
+    if (kind == LocalActor::Button) {
+        auto actor = std::make_unique<Button>(world, frontend, 0, 0, Vec2{}, 0.f, Vec2{});
+        base(io, *actor);
+        io(actor->action, actor->baseRadius, actor->opacity, actor->down);
+        if (actor->action < 0 || actor->action > 8)
+            io.reject();
+        return actor;
+    }
+    return {};
+}
+#endif
 void Frontend::line(int x, int row, std::string text, uint32_t colour) {
     writes_.push_back({x, row, std::move(text), colour, false});
 }
@@ -241,12 +279,15 @@ void Frontend::goal(int id) {
     goals_.push_back(id);
 }
 void Frontend::attach(World &w, Scene &scene) {
+    connect(w, scene);
+    phase = Phase::ResetAttract;
+}
+void Frontend::connect(World &w, Scene &scene) {
     w.ownerTick = [this, &w, &scene] { run(w, scene); };
     w.bankRun = [this, &w] {
         records.bank(w, fromBeginning);
         banked_ = true;
     };
-    phase = Phase::ResetAttract;
 }
 void Frontend::makePause(World &w) {
     w.add(Domain::Always, new Button(w, *this, 5, 1, {0, -.35}, .08f, {1, 1}));

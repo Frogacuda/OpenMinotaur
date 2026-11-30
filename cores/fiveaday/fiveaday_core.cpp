@@ -8,6 +8,9 @@
 #include <filesystem>
 #include "neon/controller_session.h"
 #include "neon/sample_audio.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "run_state_io.h"
+#endif
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -254,27 +257,33 @@ class FiveADayCore final : public Core {
     uint32_t uiTicks_ = 0;
     double accumulator_ = 0;
     bool rendered_ = false, menuFocus_ = false;
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool awaitingRunFrame_ = false;
+#endif
     int selection_ = 0;
     uint32_t menuDirections_ = 0;
+    void connectWorld(fiveaday::World &world) {
+        world.sound = [this](int id, int gain) { audio_.play(id, gain, 0); };
+        world.spriteSize = [this](int frame) {
+            const auto *s = backend_.resources().sprite(frame + 2);
+            if (!s)
+                throw std::runtime_error("Missing Five a Day sprite");
+            return fiveaday::Vec2{double(s->w), double(s->h)};
+        };
+        world.dayCheckpoint = [this](int day, int lives, int score) {
+            if (records_.checkpoint(day, lives, score)) {
+                world_->noise(38);
+                persist();
+            }
+        };
+    }
     void restart() {
         audio_.stopAll();
         fingers_ = {};
         clearLines_ = true;
         if (!world_)
             world_ = std::make_unique<fiveaday::World>(1);
-        world_->sound = [this](int id, int gain) { audio_.play(id, gain, 0); };
-        world_->spriteSize = [this](int frame) {
-            const auto *s = backend_.resources().sprite(frame + 2);
-            if (!s)
-                throw std::runtime_error("Missing Five a Day sprite");
-            return fiveaday::Vec2{double(s->w), double(s->h)};
-        };
-        world_->dayCheckpoint = [this](int day, int lives, int score) {
-            if (records_.checkpoint(day, lives, score)) {
-                world_->noise(38);
-                persist();
-            }
-        };
+        connectWorld(*world_);
         // Preserve falling game-over letters on returning to attract mode.
         fiveaday::Entity *letters = nullptr;
         if (screen_ == Screen::Title)
@@ -316,6 +325,9 @@ class FiveADayCore final : public Core {
         pauseOpacity_ = world_->demo ? 0.f : 1.f;
         quitOpacity_ = scoresOpacity_ = controlOpacity_ = 0;
         rendered_ = false;
+#ifdef MINO_PERSISTENT_SUSPEND
+        awaitingRunFrame_ = false;
+#endif
         selection_ = 0;
     }
     bool menu() const {
@@ -589,6 +601,66 @@ class FiveADayCore final : public Core {
     const CoreInfo &info() const override {
         return Info;
     }
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool canSuspendRun() const override {
+        return world_ && !suspended_ && !startup_.blocking() && screen_ == Screen::Playing &&
+               !world_->gameOver && !world_->demo && !world_->paused && world_->checkpoint.empty();
+    }
+    bool captureSuspendedRun(std::vector<uint8_t> &state) const override {
+        if (!canSuspendRun())
+            return false;
+        RunStateWriter io(state);
+        io(uint32_t(1), accumulator_, uiTicks_, presentationSession_, clock_, day_, previousX_,
+           previousY_, buttonPulse_, pauseOpacity_, quitOpacity_, scoresOpacity_, controlOpacity_,
+           presentation_.completed(), presentation_.rescued(), presentation_.trail());
+        return world_->writeSuspendedRun(io);
+    }
+    bool restoreSuspendedRun(const std::vector<uint8_t> &state) override {
+        if (!world_ || screen_ != Screen::Title)
+            return false;
+        RunStateReader io(state);
+        uint32_t version = 0, uiTicks = 0;
+        uint64_t session = 0, completed = 0, rescued = 0;
+        int clock = 0, day = 0, trail = 0;
+        float previousX = 0, previousY = 0, pauseOpacity = 0;
+        std::array<float, 3> pulse{};
+        double accumulator = 0, quitOpacity = 0, scoresOpacity = 0, controlOpacity = 0;
+        io(version, accumulator, uiTicks, session, clock, day, previousX, previousY, pulse,
+           pauseOpacity, quitOpacity, scoresOpacity, controlOpacity, completed, rescued, trail);
+        if (!io.valid() || version != 1 || accumulator < 0 || accumulator >= 1. / 60 || day < 0 ||
+            size_t(day) >= records_.days.size() || trail < 0)
+            return false;
+        auto candidate = std::make_unique<fiveaday::World>();
+        if (!candidate->restoreSuspendedRun(io))
+            return false;
+        connectWorld(*candidate);
+        candidate->lifetimePlanes = std::max(candidate->lifetimePlanes, records_.planes);
+        candidate->lifetimeFruit = std::max(candidate->lifetimeFruit, records_.fruit);
+        candidate->lifetimeMinotaurs = std::max(candidate->lifetimeMinotaurs, records_.minotaurs);
+        candidate->tilt = candidate->tilt && motionAvailable_;
+        world_ = std::move(candidate);
+        screen_ = Screen::Playing;
+        accumulator_ = accumulator;
+        uiTicks_ = uiTicks;
+        presentationSession_ = session;
+        clock_ = clock;
+        day_ = day;
+        previousX_ = previousX;
+        previousY_ = previousY;
+        buttonPulse_ = pulse;
+        pauseOpacity_ = pauseOpacity;
+        quitOpacity_ = quitOpacity;
+        scoresOpacity_ = scoresOpacity;
+        controlOpacity_ = controlOpacity;
+        presentation_.restore(completed, rescued, trail);
+        clearLines_ = true;
+        startup_.release();
+        host_->startupPresentationFinished();
+        host_->enableMotion(world_->tilt);
+        awaitingRunFrame_ = true;
+        return true;
+    }
+#endif
     bool init(Host &host, const SurfaceInfo &surface) override {
         if (!startup_.begin(host, surface))
             return false;
@@ -834,7 +906,14 @@ class FiveADayCore final : public Core {
                 advance();
                 backend_.execute(world_->random);
                 stepped = true;
+#ifdef MINO_PERSISTENT_SUSPEND
+                awaitingRunFrame_ = false;
+#endif
             }
+#ifdef MINO_PERSISTENT_SUSPEND
+            if (awaitingRunFrame_)
+                return;
+#endif
             if (!rendered_ && !stepped)
                 backend_.execute(world_->random);
             backend_.present();

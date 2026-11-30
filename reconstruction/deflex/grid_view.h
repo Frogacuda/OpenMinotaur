@@ -22,6 +22,7 @@ struct ProportionalLine {
     void update();
 };
 class GridView {
+    friend class World;
     CellGrid &grid_;
     struct Star : Entity {
         using Entity::run;

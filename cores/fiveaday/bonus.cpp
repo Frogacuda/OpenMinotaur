@@ -159,28 +159,22 @@ void BonusFruit::run() {
         }
     }
 }
-namespace {
-struct Dash : Entity {
-    float travel = 0;
-    using Entity::Entity;
-    void run() override {
-        position.x += velocity.x;
-        travel = float(double(travel) + velocity.x);
-        if (travel > .007f) {
-            travel -= .007f;
-            auto *e = new Glow(world);
-            e->position = position;
-            e->frame = 18;
-            e->angle = 1.5707964f;
-            e->radius = .02f;
-            e->colour.a = .4;
-            world.add(world.effects, e);
-        }
-        if (position.x > .6)
-            dead = true;
+void Dash::run() {
+    position.x += velocity.x;
+    travel = float(double(travel) + velocity.x);
+    if (travel > .007f) {
+        travel -= .007f;
+        auto *e = new Glow(world);
+        e->position = position;
+        e->frame = 18;
+        e->angle = 1.5707964f;
+        e->radius = .02f;
+        e->colour.a = .4;
+        world.add(world.effects, e);
     }
-};
-} // namespace
+    if (position.x > .6)
+        dead = true;
+}
 StageSun::StageSun(World &w) : Entity(w) {
     constexpr uint32_t colours[] = {0xffffffff, 0xffe080ff, 0xff8040ff,
                                     0xffc070ff, 0xc0c080ff, 0xffffffff};

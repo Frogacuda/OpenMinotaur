@@ -1,6 +1,10 @@
 // Original-execution witnesses for Rescue's weapon and gameplay rules.
 #include "game_entities.h"
 #include "../rescue_presentation.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "../suspend/scene.h"
+#include "neon_modules.h"
+#endif
 #include <cstdint>
 #include <cmath>
 #include <cstring>
@@ -538,6 +542,59 @@ void widgetPresentation() {
     game.sun = nullptr;
 }
 
+#ifdef MINO_PERSISTENT_SUSPEND
+void suspendedBattles() {
+    auto snapshot = [](const spaceWars &game) {
+        std::vector<uint8_t> state;
+        mino::RunStateWriter io(state);
+        if (!writeSuspendedScene(io, game))
+            throw std::runtime_error("Could not capture the battle");
+        return state;
+    };
+    for (int mode : {2, 3}) {
+        spaceWars game, resumed;
+        cellGrid grid, resumedGrid;
+        grid.width = resumedGrid.width = 480;
+        grid.height = resumedGrid.height = 320;
+        grid.setSize(40, 24);
+        resumedGrid.setSize(40, 24);
+        game.grid = &grid;
+        resumed.grid = &resumedGrid;
+        game.mode = mode;
+        game.demo = false;
+        game.inited = true;
+        game.state = 4;
+        game.newGame();
+        auto *player = dynamic_cast<craft *>(game.players);
+        if (!player || !player->gun)
+            throw std::runtime_error("Battle did not create a player and weapon");
+        player->gun->shoot();
+        // Preserve a change to the arena independently of the source maze or cloud pattern.
+        grid.cell(12, 20).attr = 1;
+        const auto initial = snapshot(game);
+        for (int tick = 0; tick < 40; ++tick)
+            game.run();
+        const auto expected = snapshot(game);
+        mino::RunStateReader io(initial);
+        if (!restoreSuspendedScene(io, resumed) || snapshot(resumed) != initial)
+            throw std::runtime_error("Battle did not round-trip");
+        if (resumedGrid.cell(12, 20).attr != 1)
+            throw std::runtime_error("Restored arena lost a collision cell");
+        if (mode == 2) {
+            const auto *bullet = dynamic_cast<const tankBull *>(resumed.bullets);
+            const auto *tankPlayer = dynamic_cast<const tank *>(resumed.players);
+            if (!bullet || !tankPlayer || bullet->gun != tankPlayer->gun ||
+                bullet->gun->owner != tankPlayer)
+                throw std::runtime_error("Tank shot lost its scoring owner");
+        }
+        for (int tick = 0; tick < 40; ++tick)
+            resumed.run();
+        if (snapshot(resumed) != expected)
+            throw std::runtime_error("Restored battle diverged");
+    }
+}
+#endif
+
 int main(int argc, char **argv) {
     try {
         if (argc != 2)
@@ -553,6 +610,9 @@ int main(int argc, char **argv) {
         sunGrowth(argv[1]);
         presentation();
         widgetPresentation();
+#ifdef MINO_PERSISTENT_SUSPEND
+        suspendedBattles();
+#endif
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';
         return 1;

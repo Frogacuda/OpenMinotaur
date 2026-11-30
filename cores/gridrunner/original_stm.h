@@ -12,6 +12,9 @@ namespace gridrunner {
 class OriginalStm {
   public:
     static constexpr int cols = 28, rows = 36;
+#ifdef MINO_PERSISTENT_SUSPEND
+    template <class IO, class S> static void suspendedState(IO &io, S &screen) { io(screen.cells_); }
+#endif
     void clear(int value = 0) {
         cells_.fill(value);
     }

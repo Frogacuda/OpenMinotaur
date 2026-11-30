@@ -31,6 +31,10 @@ class DrawFrame {
     const std::vector<DrawSprite> &sprites() const {
         return sprites_;
     }
+#ifdef MINO_PERSISTENT_SUSPEND
+    auto &suspendedSprites() { return sprites_; }
+    const auto &suspendedSprites() const { return sprites_; }
+#endif
     void clear() {
         sprites_.clear();
     }

@@ -233,6 +233,11 @@ to open the in-game iOX menu. It pauses the game and gives access to **Display**
 and **Control** settings. Use View / Select again to resume or choose **Exit to iOX** to return
 to the launcher. The menu is available with LiveWidgets turned off.
 
+In the collection, choose **Suspend and Exit** during active play to keep one
+suspended run for that game across app restarts. The next time you launch that
+game, choose **Resume Suspended Game** to restore it or **Start New Game** to
+discard it. Either choice uses up the slot.
+
 Settings, scores, achievements and saves use SDL's per-user application folder.
 `minotaur --version` prints the release version.
 `minotaur --list` prints the data location and available games. Use

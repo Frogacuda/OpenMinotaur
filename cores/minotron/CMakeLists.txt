@@ -11,6 +11,9 @@ file(GLOB MINOTRON_CORE_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.
 add_library(mino_core_minotron STATIC ${MINOTRON_ENGINE_SOURCES} ${MINOTRON_CORE_SOURCES}
     ${PROJECT_SOURCE_DIR}/engine/bindings/common/neon_base.cpp
 )
+if(MINO_PERSISTENT_SUSPEND)
+    target_sources(mino_core_minotron PRIVATE suspend/scene.cpp)
+endif()
 target_compile_definitions(mino_core_minotron PRIVATE NEON_GAME=minotron)
 target_include_directories(mino_core_minotron PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/engine)
 target_link_libraries(mino_core_minotron PUBLIC neon_renderer mino_glad mino_pugixml mino_shared)

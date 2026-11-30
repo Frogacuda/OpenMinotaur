@@ -3,6 +3,9 @@
 #include "backend.h"
 #include "frontend.h"
 #include "presentation_observer.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "run_state_io.h"
+#endif
 #include "neon/sample_audio.h"
 #include "neon/controller_session.h"
 #include <fstream>
@@ -26,6 +29,9 @@ class DeflexCore final : public Core {
     double accumulator_ = 0;
     std::atomic<bool> suspended_{false};
     bool rendered_ = false;
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool awaitingRunFrame_ = false;
+#endif
     uint64_t turnSequence_ = 0;
     double remainingShell_ = 1;
     std::vector<PresentationState::CollectionItem> turns_;
@@ -53,6 +59,45 @@ class DeflexCore final : public Core {
     const CoreInfo &info() const override {
         return Info;
     }
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool canSuspendRun() const override {
+        return frontend_ && !suspended_ && !startup_.blocking() && frontend_->canSuspendRun();
+    }
+    bool captureSuspendedRun(std::vector<uint8_t> &state) const override {
+        if (!canSuspendRun())
+            return false;
+        RunStateWriter io(state);
+        io(uint32_t(1), accumulator_, turnSequence_, remainingShell_);
+        io.sequence(turns_, [](auto &ar, const auto &turn) {
+            ar(turn.id, turn.value, turn.colourSource);
+        }, 128);
+        return frontend_->writeSuspendedRun(io);
+    }
+    bool restoreSuspendedRun(const std::vector<uint8_t> &state) override {
+        if (!frontend_)
+            return false;
+        RunStateReader io(state);
+        uint32_t version = 0;
+        uint64_t sequence = 0;
+        double accumulator = 0, shell = 0;
+        std::vector<PresentationState::CollectionItem> turns;
+        io(version, accumulator, sequence, shell);
+        io.sequence(turns, [](auto &ar, auto &turn) {
+            ar(turn.id, turn.value, turn.colourSource);
+        }, 128);
+        if (!io.valid() || version != 1 || accumulator < 0 || accumulator >= 1. / 60 ||
+            shell < 0 || shell > 1 || !frontend_->restoreSuspendedRun(io))
+            return false;
+        accumulator_ = accumulator;
+        turnSequence_ = sequence;
+        remainingShell_ = shell;
+        turns_ = std::move(turns);
+        startup_.release();
+        host_->startupPresentationFinished();
+        awaitingRunFrame_ = true;
+        return true;
+    }
+#endif
     PresentationState presentationState() const override {
         if (!presentationActive())
             return {};
@@ -222,7 +267,14 @@ class DeflexCore final : public Core {
             frontend_->sounds.clear();
             backend_.execute(&frontend_->world(), frontend_->paused());
             rendered_ = true;
+#ifdef MINO_PERSISTENT_SUSPEND
+            awaitingRunFrame_ = false;
+#endif
         }
+#ifdef MINO_PERSISTENT_SUSPEND
+        if (awaitingRunFrame_)
+            return;
+#endif
         if (!rendered_) {
             backend_.execute(&frontend_->world(), frontend_->paused());
             rendered_ = true;

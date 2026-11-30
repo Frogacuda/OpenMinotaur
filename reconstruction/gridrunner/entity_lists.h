@@ -8,6 +8,7 @@
 #include <vector>
 
 namespace gr::reconstruction {
+namespace ios { class Campaign; }
 enum class List { L3b0, L3bc, L3b8, L3ac, L3c0, L3c4, L3cc, L3c8, Count };
 // Host ownership/linkage only. Original game classes derive from this node.
 struct ListNode {
@@ -41,6 +42,9 @@ class EntityLists {
     }
 
   private:
+#ifdef MINO_PERSISTENT_SUSPEND
+    friend class ios::Campaign;
+#endif
     ListNode &create(List list, std::unique_ptr<ListNode> node);
     void walk(List list);
     std::array<ListNode *, size_t(List::Count)> heads_{};

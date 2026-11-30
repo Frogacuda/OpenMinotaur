@@ -1,5 +1,8 @@
 #include "neon/score_notices.h"
 #include "effects.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "suspend_state.h"
+#endif
 #include "climber.h"
 #include "original_tables.h"
 #include "neon/entity_list.h"
@@ -30,6 +33,12 @@ struct Effects::Star {
     float spin = 0;
     bool title = false;
     explicit Star(Effects &effects) : owner(effects) {}
+#ifdef MINO_PERSISTENT_SUSPEND
+    template <class Archive, class State> static void transferRun(Archive &io, State &s) {
+        suspend::actorDraw(io, s.draw);
+        io(s.dead, s.fall, s.spin);
+    }
+#endif
     void randomize() {
         if (title) {
             randomizeTitle();
@@ -107,6 +116,15 @@ struct Effects::Particle {
     Vec2 position{}, velocity{};
     float energy = 1, decay = .03f;
     neon::colour from, to;
+#ifdef MINO_PERSISTENT_SUSPEND
+    template <class Archive, class State> static void transferRun(Archive &io, State &s) {
+        suspend::point(io, s.position);
+        suspend::point(io, s.velocity);
+        suspend::colour(io, s.from);
+        suspend::colour(io, s.to);
+        io(s.dead, s.wrapped, s.age, s.energy, s.decay);
+    }
+#endif
     void run() {
         // gpart adds gravity before _particle integrates and applies damping.
         velocity.y += .0006;
@@ -144,6 +162,14 @@ struct Effects::UiActor {
     Climber *goat = nullptr;
     int birdDelay = 200;
     explicit UiActor(Effects &effects) : owner(effects) {}
+#ifdef MINO_PERSISTENT_SUSPEND
+    template <class Archive, class State> static void transferRun(Archive &io, State &s) {
+        suspend::actorDraw(io, s.draw);
+        suspend::point(io, s.velocity);
+        suspend::point(io, s.surface);
+        io(s.dead, s.phase, s.phaseSpeed, s.spin, s.alpha, s.life, s.drawSkip, s.tile, s.birdDelay);
+    }
+#endif
     void projectHeart(float camera) {
         const float angle = float((surface.x - double(camera)) * 3.141592654);
         const float cosine = std::cos(angle);
@@ -279,6 +305,62 @@ struct Effects::UiActor {
         }
     }
 };
+
+#ifdef MINO_PERSISTENT_SUSPEND
+void Effects::writeSuspendedRun(mino::RunStateWriter &io, const TowerSurface &tower) const {
+    io(paused_, returning_, gameOver_, tablet_, cameraAngle_);
+    suspend::colour(io, cyclingColour_);
+    suspend::writeList(io, stars_, Star::transferRun<mino::RunStateWriter, const Star>);
+    suspend::writeList(io, particles_, Particle::transferRun<mino::RunStateWriter, const Particle>);
+    suspend::writeList(io, ui_, [&](auto &archive, const UiActor &actor) {
+        archive(int(actor.kind), suspend::platformSlot(tower, actor.platform),
+                uint32_t(actor.digits.size()));
+        for (const int digit : actor.digits)
+            archive(digit);
+        UiActor::transferRun(archive, actor);
+    });
+}
+
+bool Effects::restoreSuspendedRun(mino::RunStateReader &io, ClimbContext &game, Climber &goat) {
+    io(paused_, returning_, gameOver_, tablet_, cameraAngle_);
+    suspend::colour(io, cyclingColour_);
+    return suspend::readList(io, stars_, [&] { return std::make_unique<Star>(*this); },
+                             [](auto &archive, Star &star) {
+                                 Star::transferRun(archive, star);
+                                 return true;
+                             }) &&
+           suspend::readList(io, particles_, [] { return std::make_unique<Particle>(); },
+                             [](auto &archive, Particle &particle) {
+                                 Particle::transferRun(archive, particle);
+                                 return true;
+                             }) &&
+           suspend::readList(io, ui_, [&] { return std::make_unique<UiActor>(*this); },
+                             [&](auto &archive, UiActor &actor) {
+                                 int kind = -1, slot = -1;
+                                 uint32_t count = 0;
+                                 archive(kind, slot, count);
+                                 if (kind < 0 || kind > int(UiActor::Kind::SummitBird) ||
+                                     count > 10 ||
+                                     !suspend::bindPlatform(game.tower, slot, actor.platform))
+                                     return false;
+                                 actor.kind = UiActor::Kind(kind);
+                                 actor.digits.resize(count);
+                                 for (auto &digit : actor.digits) {
+                                     archive(digit);
+                                     if (digit < 0 || digit > 9)
+                                         return false;
+                                 }
+                                 UiActor::transferRun(archive, actor);
+                                 if (actor.kind == UiActor::Kind::SummitBird) {
+                                     actor.game = &game;
+                                     actor.goat = &goat;
+                                 }
+                                 return actor.kind != UiActor::Kind::ConveyorCap ||
+                                        (actor.platform && actor.tile >= 0 &&
+                                         actor.tile < PlatformTiles);
+                             });
+}
+#endif
 Effects::Effects(neon::DarwinRandom &random) : random_(random) {}
 Effects::~Effects() {
     reset();

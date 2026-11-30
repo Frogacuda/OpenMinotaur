@@ -12,6 +12,9 @@ namespace goatup2 {
 inline constexpr int32_t teaProtectionTicks = 100, vindalooTicks = 1000;
 class StageRuntime;
 class EnemyActor;
+#ifdef MINO_PERSISTENT_SUSPEND
+struct RestoreActor {};
+#endif
 int32_t fruitSpriteForStage(int32_t stageIndex);
 int32_t pickupSpriteForStage(int32_t stageIndex, int variant);
 
@@ -114,6 +117,11 @@ class StageActor {
 
 class GoatActor final : public StageActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    GoatActor(StageRuntime &w, RestoreActor)
+        : StageActor(w, {}, 0, true), checkpoints({}, 0),
+          attractFrequencyX(0), attractFrequencyY(0), followerHistory{} {}
+#endif
     GoatActor(StageRuntime &, StageAllocationInputs, neon::vec2d spawn, bool inverted,
               neon::vec2d spriteScale);
     void run() override;
@@ -147,6 +155,10 @@ class GoatActor final : public StageActor {
 
 class KidActor final : public StageActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    KidActor(StageRuntime &w, RestoreActor)
+        : StageActor(w, {}, 0, false) {}
+#endif
     KidActor(StageRuntime &, StageAllocationInputs, neon::vec2d spawn, bool inverted,
              neon::vec2d spriteScale);
     void run() override;
@@ -157,6 +169,10 @@ class KidActor final : public StageActor {
 
 class PickupActor final : public StageActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    PickupActor(StageRuntime &w, RestoreActor)
+        : StageActor(w, {}, 0, false) {}
+#endif
     PickupActor(StageRuntime &, StageAllocationInputs, neon::vec2d spawn, uint32_t flags);
     void run() override;
     void hitBy(StageActor *) override;
@@ -167,6 +183,10 @@ class PickupActor final : public StageActor {
 };
 class GrassBonusActor final : public StageActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    GrassBonusActor(StageRuntime &w, RestoreActor)
+        : StageActor(w, {}, 0, false) {}
+#endif
     GrassBonusActor(StageRuntime &, StageAllocationInputs, int32_t column, int32_t row,
                     uint8_t grass);
     void run() override;
@@ -176,6 +196,10 @@ class GrassBonusActor final : public StageActor {
 };
 class ExitActor final : public StageActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    ExitActor(StageRuntime &w, RestoreActor)
+        : StageActor(w, {}, 0, false) {}
+#endif
     ExitActor(StageRuntime &, StageAllocationInputs, neon::vec2d spawn);
     void run() override;
     void hitBy(StageActor *) override;
@@ -191,6 +215,10 @@ struct RuntimeSound {
 
 class FloatingScoreActor : public StageActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    FloatingScoreActor(StageRuntime &w, RestoreActor)
+        : StageActor(w, {}, 0, false), value(0) {}
+#endif
     FloatingScoreActor(StageActor &target, int32_t value);
     void run() override;
     void preparePresentation() override;
@@ -205,6 +233,10 @@ class FloatingScoreActor : public StageActor {
 };
 class ExitTotalizer final : public FloatingScoreActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    ExitTotalizer(StageRuntime &w, RestoreActor tag)
+        : FloatingScoreActor(w, tag) {}
+#endif
     explicit ExitTotalizer(StageActor &);
     void run() override;
     int32_t observedTotal = 100;

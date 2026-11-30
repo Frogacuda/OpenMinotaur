@@ -3,6 +3,9 @@
 #include "gridrunner_choices.h"
 #include "about_screen.h"
 #include "build_info.h"
+#ifdef MINO_LIVE_WIDGETS_OPTION
+#include "in_game_menu.h"
+#endif
 #include <algorithm>
 
 namespace mino {
@@ -57,6 +60,7 @@ void Launcher::selectGame(const std::string &id) {
 void Launcher::showMessage(const std::string &title, const std::string &message) {
     messageScreen_.title = title;
     messageScreen_.body = message;
+    messageScreen_.suspendedGame.clear();
     // Replace the contents of an existing message without nesting another route.
     if (page() != Page::Message)
         open(Page::Message);
@@ -101,7 +105,8 @@ int Launcher::optionsButtonCount() const {
     return iox::options::firstRow + (page() == Page::Mapping ? 1 : 4);
 }
 int Launcher::dialogButtonCount() const {
-    return page() == Page::Quit ? 2 : 1;
+    return page() == Page::Quit || showingResumePrompt()
+               ? 2 : 1;
 }
 MenuRect Launcher::pageButton(int i) const {
     return (this->*screenHandlers().button)(i);
@@ -157,13 +162,21 @@ void Launcher::touch(const TouchEvent &e) {
     const iox::CanvasTransform canvas(layout_, surface_.width, surface_.height);
     float x = canvas.canvasX(e.x);
     float y = canvas.canvasY(e.y);
+    const auto touchChoice = [&]() {
+        const int ordinary = hit(x, y);
+#ifdef MINO_LIVE_WIDGETS_OPTION
+        if (resumeOverlayDrawn_ && showingResumePrompt() && ordinary != -2)
+            return InGameMenu::resumeChoiceAt(e.x, e.y, surface_.width, surface_.height);
+#endif
+        return ordinary;
+    };
     if (e.phase == TouchPhase::Down && !touching_) {
         touching_ = true;
         touchId_ = e.id;
         touchStartY_ = touchLastY_ = y;
         aboutScreen_.dragging = false;
         noteDragging_ = false;
-        pressedItem_ = hit(x, y);
+        pressedItem_ = touchChoice();
         if (pressedItem_ >= 0) {
             if (page() == Page::Home)
                 navigation_.homeFocus() = pressedItem_;
@@ -193,14 +206,14 @@ void Launcher::touch(const TouchEvent &e) {
             }
             touchLastY_ = y;
         }
-        if (e.phase == TouchPhase::Move && hit(x, y) != pressedItem_)
+        if (e.phase == TouchPhase::Move && touchChoice() != pressedItem_)
             pressedItem_ = -1;
         if (e.phase == TouchPhase::Cancel) {
             touching_ = false;
             pressedItem_ = -1;
         } else if (e.phase == TouchPhase::Up) {
-            const bool footerBack = pressedItem_ == -2 && hit(x, y) == -2;
-            bool activateButton = pressedItem_ >= 0 && pressedItem_ == hit(x, y);
+            const bool footerBack = pressedItem_ == -2 && touchChoice() == -2;
+            bool activateButton = pressedItem_ >= 0 && pressedItem_ == touchChoice();
             if (activateButton) {
                 if (page() == Page::Home)
                     navigation_.homeFocus() = pressedItem_;
@@ -354,8 +367,8 @@ void Launcher::activate() {
         audio_->play(ShellAudio::Cue::Kick);
     else if (navigation_.depth() < depth || request_.action == Action::CancelRemap)
         audio_->play(ShellAudio::Cue::Back);
-    else if (request_.action != Action::Launch &&
-             (page() != pageBefore || focus() != focusBefore || appLaunch_.active() ||
+    else if (request_.action != Action::Launch && request_.action != Action::ResumeRun &&
+             request_.action != Action::StartNewRun && (page() != pageBefore || focus() != focusBefore || appLaunch_.active() ||
               request_.action != Action::None))
         audio_->play(iox::isOptionsScreen(pageBefore) ? ShellAudio::Cue::Kick
                                                       : ShellAudio::Cue::Confirm);
@@ -363,6 +376,9 @@ void Launcher::activate() {
 void Launcher::activateDialog() {
     if (page() == Page::Quit && focus() == 1)
         request_ = {Action::Quit, {}};
+    else if (showingResumePrompt())
+        request_ = {focus() == 0 ? Action::ResumeRun : Action::StartNewRun,
+                    messageScreen_.suspendedGame};
     else
         close();
 }

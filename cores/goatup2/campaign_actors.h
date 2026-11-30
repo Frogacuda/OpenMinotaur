@@ -4,6 +4,10 @@ namespace goatup2 {
 // Source factory case 3 and six device records; not a pickup subclass.
 class DeviceActor final : public StageActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    DeviceActor(StageRuntime &w, RestoreActor)
+        : StageActor(w, {}, 0, false), variant(0), placementSlot(0) {}
+#endif
     DeviceActor(StageRuntime &, neon::vec2d, int variant, int placementSlot);
     void run() override;
     void hitBy(StageActor *) override;
@@ -13,6 +17,11 @@ class DeviceActor final : public StageActor {
 // Original patroller/floater/machine records for the campaigns and editor.
 class EnemyActor final : public StageActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    EnemyActor(StageRuntime &w, RestoreActor)
+        : StageActor(w, {}, 0, false), patroller(false), variant(0), behavior(0),
+          animationMode(0), baseSprite(0), kind(0) {}
+#endif
     EnemyActor(StageRuntime &, neon::vec2d, int kind, uint32_t flags);
     // Contact-born child follows 0x5d090, not the table/placement factory.
     struct SplitChild {};
@@ -42,6 +51,10 @@ class EnemyActor final : public StageActor {
 };
 class EnemyShotActor final : public StageActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    EnemyShotActor(StageRuntime &w, RestoreActor)
+        : StageActor(w, {}, 0, false), spin(0) {}
+#endif
     explicit EnemyShotActor(StageActor &source); // patroller 0x5dfe0 case 6
     void run() override;                         // 0x61f58
     int lifetime = 1000;
@@ -53,6 +66,10 @@ class EnemyShotActor final : public StageActor {
 };
 class EnemyBombActor final : public StageActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    EnemyBombActor(StageRuntime &w, RestoreActor)
+        : StageActor(w, {}, 0, false) {}
+#endif
     explicit EnemyBombActor(StageActor &source); // 0x5bb70 case 2
     void run() override;                         // 0x61edc
     int lifetime = 1000;
@@ -62,6 +79,10 @@ float originalAimAngle(neon::vec2d from, neon::vec2d to);
 float originalSteeringStep(neon::vec2d from, neon::vec2d to, float step, float current);
 class CannonballActor final : public StageActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    CannonballActor(StageRuntime &w, RestoreActor)
+        : StageActor(w, {}, 0, false), spin(0) {}
+#endif
     explicit CannonballActor(StageActor &source); // 0x5ced8
     void run() override;                          // 0x62018
     void hitBy(StageActor *) override;            // 0x621a8
@@ -71,6 +92,10 @@ class CannonballActor final : public StageActor {
 };
 class DroppedFruitActor final : public StageActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    DroppedFruitActor(StageRuntime &w, RestoreActor)
+        : StageActor(w, {}, 0, false) {}
+#endif
     explicit DroppedFruitActor(StageActor &);
     void run() override;
     void hitBy(StageActor *) override;

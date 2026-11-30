@@ -1,4 +1,7 @@
 add_library(mino_superoxwars_rules STATIC world.cpp player.cpp waves.cpp palette.cpp effects.cpp air_enemy.cpp projectiles.cpp terrain.cpp ground.cpp ground_features.cpp pickups.cpp scene.cpp controls.cpp records.cpp frontend.cpp)
+if(MINO_PERSISTENT_SUSPEND)
+    target_sources(mino_superoxwars_rules PRIVATE suspended_run.cpp)
+endif()
 target_include_directories(mino_superoxwars_rules PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/include)
 target_link_libraries(mino_superoxwars_rules PUBLIC neon_engine neon_source_numeric)
 add_executable(mino_superoxwars_checks EXCLUDE_FROM_ALL tests/world.cpp tests/omissions.cpp)

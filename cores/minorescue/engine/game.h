@@ -279,9 +279,19 @@ class gun {
 
 // ------------------------------------------------------------ spaceWars ----
 
+#ifdef MINO_PERSISTENT_SUSPEND
+std::array<float, 4> gameplayColourPhases();
+void restoreGameplayColourPhases(const std::array<float, 4> &);
+#endif
+
 class spaceWars : public controlBlock {
   public:
     spaceWars();
+#ifdef MINO_PERSISTENT_SUSPEND
+    struct Restore {};
+    explicit spaceWars(Restore) {}
+    spaceWars &operator=(spaceWars &&) noexcept = default;
+#endif
     ~spaceWars() override;
     void run() override;
 

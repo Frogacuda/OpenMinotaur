@@ -113,7 +113,7 @@ void Launcher::activateHome() {
         if (std::string(kGameCatalog[size_t(selected)].id) == "gridrunner")
             openApp(Page::Gridrunner);
         else if (icons_[size_t(selected)].playable && icons_[size_t(selected)].installed)
-            request_ = {Action::Launch, kGameCatalog[size_t(selected)].id};
+            requestGame(kGameCatalog[size_t(selected)].id);
         else
             open(Page::Game);
     }
@@ -130,8 +130,22 @@ void Launcher::activateGame() {
         else if (!icons_[size_t(gameScreen_.game)].installed)
             showMessage(choice.title, "Bundled game resources are unavailable.");
         else
-            request_ = {Action::Launch, choice.id};
+            requestGame(choice.id);
     } else
         close();
+}
+
+bool Launcher::offerSuspendedGame(const std::string &id) {
+    const auto *entry = findCore(id);
+    if (!entry || !suspendedRunLookup_ || !suspendedRunLookup_(entry->info->id))
+        return false;
+    showMessage(entry->info->title, "A suspended game is available.");
+    messageScreen_.suspendedGame = entry->info->id;
+    return true;
+}
+
+void Launcher::requestGame(const std::string &id) {
+    if (!offerSuspendedGame(id))
+        request_ = {Action::Launch, id};
 }
 } // namespace mino

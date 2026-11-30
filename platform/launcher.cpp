@@ -10,6 +10,9 @@
 #include "gridrunner_choices.h"
 #include "about_screen.h"
 #include "game_preview.h"
+#ifdef MINO_LIVE_WIDGETS_OPTION
+#include "in_game_menu.h"
+#endif
 
 #include <SDL3/SDL.h>
 #include <glad/gl.h>
@@ -493,6 +496,10 @@ void Launcher::drawDialog() {
     case Page::Message:
         title = messageScreen_.title;
         body = messageScreen_.body;
+        if (showingResumePrompt()) {
+            first = "Resume Suspended Game";
+            second = "Start New Game";
+        }
         break;
     default:
         break;
@@ -656,11 +663,23 @@ void Launcher::frame(double dt) {
                 noteScroll_ + noteAxis_ * 280.f * float(std::clamp(dt, 0.0, .05)), 0.f, end);
     }
     drawWallpaper();
-    if (screenHandlers().dimBackground)
-        rect({0, LauncherLayout::statusBarHeight, layout_.width,
-              layout_.height - LauncherLayout::statusBarHeight - 28},
-             {0, 0, 0, .65f}, {0, 0, 0, .65f});
-    drawPage();
+    resumeOverlayDrawn_ = false;
+    if (showingResumePrompt()) {
+        drawHome();
+#ifdef MINO_LIVE_WIDGETS_OPTION
+        if (vectorMenu_)
+            resumeOverlayDrawn_ = vectorMenu_->drawResume(messageScreen_.title, focus(),
+                                                         surface_.framebuffer, surface_.width,
+                                                         surface_.height);
+#endif
+    }
+    if (!resumeOverlayDrawn_) {
+        if (screenHandlers().dimBackground)
+            rect({0, LauncherLayout::statusBarHeight, layout_.width,
+                  layout_.height - LauncherLayout::statusBarHeight - 28},
+                 {0, 0, 0, .65f}, {0, 0, 0, .65f});
+        drawPage();
+    }
     drawBarBacking();
     if (movingHome())
         drawTransform_.dy = -LauncherLayout::statusBarHeight * (1 - homePose().barsProgress());

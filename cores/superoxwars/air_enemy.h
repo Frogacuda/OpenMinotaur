@@ -15,6 +15,9 @@ struct AirPhase {
     int gunType = 0, gunChance = 0, eventChance = 0;
 };
 struct AirEnemy : GameEntity {
+#ifdef MINO_PERSISTENT_SUSPEND
+    AirEnemy(World &w, RestoreActor) : GameEntity(w) {}
+#endif
     std::array<AirPhase, 4> phases{};
     Vec2 previousStep, originScale, externalAcceleration;
     int shotCount = 0, deathShotCount = 0, deathShotType = 0;

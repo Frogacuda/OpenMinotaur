@@ -31,6 +31,9 @@ struct ShipWorld {
     void bindShip(Ship &);
     virtual void unbindShip(Ship &);
     BulletWorld &bulletBindings();
+#ifdef MINO_PERSISTENT_SUSPEND
+    const BulletWorld &bulletBindings() const;
+#endif
     virtual ShipInput readInput() = 0; // getVJoy at entry, including dying/departing
     virtual void sound(int32_t) {
         pending();

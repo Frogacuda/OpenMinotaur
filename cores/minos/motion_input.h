@@ -30,6 +30,12 @@ class MotionInput {
         previousX_ = 0;
     }
 
+
+#ifdef MINO_PERSISTENT_SUSPEND
+    double previousSample() const { return previousX_; }
+    void restorePreviousSample(double value) { previousX_ = value; }
+#endif
+
   private:
     bool requested_ = false;
     bool playing_ = false, available_ = false;

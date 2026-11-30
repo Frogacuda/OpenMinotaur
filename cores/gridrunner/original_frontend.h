@@ -31,6 +31,14 @@ struct UiButton {
 class OriginalFrontend {
   public:
     void reset();
+#ifdef MINO_PERSISTENT_SUSPEND
+    template <class IO, class F> static void suspendedState(IO &io, F &f) {
+        io(f.stage_, f.counter_, f.frames_, f.titleAge_, f.attractIndex_, f.pageTarget_,
+           f.completionLevel_, f.demoWanted_, f.autoReturn_, f.idle_, f.gridY_, f.runnerY_,
+           f.gridVy_, f.runnerVy_);
+        OriginalStm::suspendedState(io, f.screen_);
+    }
+#endif
     void tick(int score, int best, int lives, GameMode mode);
     void selectLevel() {
         stage_ = 3;

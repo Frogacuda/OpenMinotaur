@@ -7,6 +7,7 @@
 
 namespace goatup2 {
 // Original tagged stage data is game-specific, separate from Neon effect DNA.
+inline constexpr int BankStageSlots = 20;
 constexpr std::size_t GridCells = 10000, PlacementCapacity = 200, BankCapacity = 170000,
                       StageCapacity = 8192;
 enum class ObjectKind {

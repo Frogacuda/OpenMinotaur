@@ -2,6 +2,10 @@
 // traces: the recovery must retain game/audio state and the next rendered frames.
 #define MINOTAUR_SHELL_TEST
 #include "../platform/main.cpp"
+#if defined(MINO_PERSISTENT_SUSPEND) && defined(MINO_CORE_GOATUP2)
+#include "../cores/goatup2/bank_storage.h"
+#include "../cores/goatup2/editor_document.h"
+#endif
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -83,6 +87,356 @@ void retainedBindings(App &app, bool lose, bool es) {
     REQUIRE(glGetError() == GL_NO_ERROR);
     device.Destroy(true);
 }
+
+#ifdef MINO_COLLECTION_TITLE
+#ifdef MINO_CORE_GOATUP2
+std::filesystem::path goatUp2EditedBank(const App &app) {
+    const auto *entry = findCore("goatup2");
+    REQUIRE(entry && entry->info->saveGameId);
+    return std::filesystem::path(app.savesRoot) / entry->info->saveGameId /
+           "goatup2-editor-bank-1.dat";
+}
+
+std::vector<uint8_t> readGoatUp2EditedBank(const App &app) {
+    std::ifstream file(goatUp2EditedBank(app), std::ios::binary);
+    REQUIRE(file);
+    return {std::istreambuf_iterator<char>(file), {}};
+}
+
+std::vector<uint8_t> createGoatUp2EditedBank(App &app, uint32_t terrain = 0x30001) {
+    std::vector<uint8_t> original, edited;
+    REQUIRE(readBundledAsset("goatup2", "DEFAULT_0", original));
+    goatup2::Bank bank;
+    std::string error;
+    REQUIRE(goatup2::readBank(original, bank, error));
+    auto &stage = bank.stages[0];
+    const int pickup = int(goatup2::ObjectKind::BonusPickup);
+    stage.objects.erase(std::remove_if(stage.objects.begin(), stage.objects.end(),
+                                       [pickup](const auto &object) { return object.type == pickup; }),
+                        stage.objects.end());
+    goatup2::EditorDocument editor;
+    editor.open(stage);
+    editor.sampled = true;
+    editor.sampledTile = terrain;
+    REQUIRE(editor.paint(2, 2));
+    editor.object = pickup;
+    editor.variant = 0;
+    REQUIRE(editor.place({.2, .1}));
+    neon::DarwinRandom random(1);
+    REQUIRE(editor.commit(random, error));
+    REQUIRE(goatup2::replaceEditedStage(original, 0, editor.serialized(), edited, error));
+    REQUIRE(goatup2::readBank(edited, bank, error));
+    REQUIRE(bank.stages[0].cells[2 * 100 + 2] == terrain);
+    REQUIRE(std::count_if(bank.stages[0].objects.begin(), bank.stages[0].objects.end(),
+                          [pickup](const auto &object) { return object.type == pickup; }) == 1);
+    const auto directory = goatUp2EditedBank(app).parent_path();
+    std::filesystem::create_directories(directory);
+    REQUIRE(goatup2::BankStorage(directory).saveEdited(1, edited, error));
+    REQUIRE(readGoatUp2EditedBank(app) == edited);
+    return edited;
+}
+#endif
+
+void advanceSuspendedRun(App &app) {
+    PadState pad{};
+    pad.connected = true;
+    for (int tick = 0; tick < 96; ++tick) {
+        pad.lx = tick == 0 || tick >= 70 ? 0.f : tick < 35 ? 0.65f : -0.45f;
+        pad.buttons = tick >= 8 && tick < 24 ? PAD_A : 0;
+        pad.pressed = tick == 8 ? PAD_A : 0;
+        app.core->pads(&pad, 1);
+        app.display.beginFrame();
+        app.core->frame(1. / 60);
+    }
+}
+
+void persistentRun(App &app, const std::string &id, const std::string &phase) {
+    const SuspendSlots slots(app.savesRoot);
+    if (phase == "--write-suspend") {
+        REQUIRE(!slots.exists(id));
+#ifdef MINO_CORE_GOATUP2
+        if (id == "goatup2")
+            REQUIRE(slots.save(id + "-bank", createGoatUp2EditedBank(app)));
+#endif
+        REQUIRE(startGame(app, id));
+        toggleGameMenu(app);
+        app.gameMenu.move(-1);
+        REQUIRE(app.gameMenu.selected() == InGameMenu::Action::Exit);
+        gameMenuAction(app, InGameMenu::Action::Resume);
+
+        if (id != "gridrunner-classic") {
+            app.display.beginFrame();
+            app.core->frame(0);
+            SDL_Delay(1020);
+            const int titleTicks = id == "gridrunner" ? 75 : id == "minos" ? 55 : 22;
+            for (int tick = 0; tick < titleTicks; ++tick) {
+                app.display.beginFrame();
+                app.core->frame(1. / 60);
+            }
+        }
+
+        PadState pad{};
+        pad.connected = true;
+        app.core->pads(&pad, 1);
+        pad.buttons = PAD_A;
+        pad.pressed = PAD_A;
+        app.core->pads(&pad, 1);
+        if (id == "superoxwars") {
+            app.display.beginFrame();
+            app.core->frame(1. / 60);
+        }
+        if (id == "deflex" || id == "superoxwars") {
+            REQUIRE(!app.core->canSuspendRun()); // level selector
+            pad.buttons = pad.pressed = 0;
+            app.core->pads(&pad, 1);
+            pad.buttons = pad.pressed = PAD_A;
+            app.core->pads(&pad, 1);
+        }
+        if (id == "gridrunner") {
+            for (int tick = 0; tick < 65; ++tick) {
+                app.display.beginFrame();
+                app.core->frame(1. / 60);
+                pad.buttons = pad.pressed = 0;
+                app.core->pads(&pad, 1);
+            }
+            REQUIRE(!app.core->canSuspendRun());
+            pad.buttons = pad.pressed = PAD_A;
+            app.core->pads(&pad, 1);
+            app.display.beginFrame();
+            app.core->frame(1. / 60);
+            pad.buttons = pad.pressed = 0;
+            app.core->pads(&pad, 1);
+        }
+        if (id == "minorescue" || id == "minotron") {
+            // Advance the title, choose Play, and confirm the start screen.
+            for (int page = 0; page < 8 && !app.core->canSuspendRun(); ++page) {
+                if (page != 0) {
+                    pad.buttons = pad.pressed = PAD_A;
+                    app.core->pads(&pad, 1);
+                }
+                const int settle = id == "minotron" ? 70 : 12;
+                for (int tick = 0; tick < settle && !app.core->canSuspendRun(); ++tick) {
+                    app.display.beginFrame();
+                    app.core->frame(1. / 60);
+                    pad.buttons = pad.pressed = 0;
+                    app.core->pads(&pad, 1);
+                }
+            }
+            REQUIRE(app.core->canSuspendRun());
+        }
+        if (id == "minos") {
+            // Title -> ship/cavern selection -> cavern announcement -> flight.
+            for (int page = 0; page < 3; ++page) {
+                if (page != 0) {
+                    pad.buttons = pad.pressed = PAD_A;
+                    app.core->pads(&pad, 1);
+                }
+                for (int tick = 0; tick < 10; ++tick) {
+                    app.display.beginFrame();
+                    app.core->frame(1. / 60);
+                    pad.buttons = pad.pressed = 0;
+                    app.core->pads(&pad, 1);
+                }
+                if (app.core->canSuspendRun() != (page == 2))
+                    throw std::runtime_error("Minos changed suspend availability at menu step " +
+                                             std::to_string(page));
+            }
+        }
+        if (id == "goatup2") {
+            // Title -> bank picker -> edited bank preview -> active stage.
+            for (int page = 0; page < 3; ++page) {
+                if (page == 1) {
+                    const auto surface = app.display.surface();
+                    const float x = 38.5f / 42 * surface.width;
+                    const float y = 20.5f / 46 * surface.height;
+                    app.core->touch({neon::input::TouchPhase::Down, 1, x, y});
+                    app.core->touch({neon::input::TouchPhase::Up, 1, x, y});
+                } else if (page == 2) {
+                    pad.buttons = pad.pressed = PAD_A;
+                    app.core->pads(&pad, 1);
+                }
+                for (int tick = 0; tick < 3; ++tick) {
+                    app.display.beginFrame();
+                    app.core->frame(1. / 60);
+                    pad.buttons = pad.pressed = 0;
+                    app.core->pads(&pad, 1);
+                }
+                REQUIRE(app.core->canSuspendRun() == (page == 2));
+            }
+        }
+        const bool shortRun = id == "minos" || id == "minorescue" || id == "minotron";
+        const int ticks = shortRun ? 35 : id == "deflex" ? 85 : 155;
+        for (int tick = 0; tick < ticks; ++tick) {
+            if (id == "goatup") {
+                pad.pressed = 0;
+                app.core->pads(&pad, 1);
+            }
+            app.display.beginFrame();
+            app.core->frame(1. / 60);
+        }
+        REQUIRE(app.core->canSuspendRun());
+#ifdef MINO_CORE_GOATUP2
+        if (id == "goatup2") {
+            const auto state = app.core->widgetPresentationState();
+            const auto objects = std::get<int64_t>(state.values.at("objectsTotal"));
+            if (objects != 1)
+                throw std::runtime_error("Edited GoatUp 2 stage expected one pickup, got " +
+                                         std::to_string(objects));
+        }
+#endif
+        if (id == "deflex" || id == "fiveaday" || id == "superoxwars" || id == "goatup2" || id == "minos") {
+            REQUIRE(app.core->back() && !app.core->canSuspendRun()); // native pause menu
+            REQUIRE(app.core->back() && app.core->canSuspendRun());
+        }
+        toggleGameMenu(app);
+        app.gameMenu.move(-1);
+        REQUIRE(app.gameMenu.selected() == InGameMenu::Action::Exit);
+        app.gameMenu.move(-1);
+        REQUIRE(app.gameMenu.selected() == InGameMenu::Action::Suspend);
+        int width = 0, height = 0;
+        SDL_GetWindowSizeInPixels(app.window, &width, &height);
+        app.display.present();
+        REQUIRE(app.gameMenu.draw(width, height));
+        REQUIRE(glGetError() == GL_NO_ERROR);
+        const auto tapRow = [&](int row) {
+            const double scale = std::min(width, height) / 1000.;
+            const double y = .5 + (-150 + row * 104 + 46) * scale / height;
+            return app.gameMenu.touch(.5, y, width, height);
+        };
+        REQUIRE(tapRow(3) == InGameMenu::Action::Exit);
+        REQUIRE(tapRow(2) == InGameMenu::Action::Suspend);
+
+        // A write failure must leave the run and the previous slot usable.
+        REQUIRE(slots.save(id, {42}));
+        const auto temporary = std::filesystem::path(app.savesRoot) / "suspended-runs" /
+                               (id + ".run.tmp");
+        REQUIRE(std::filesystem::create_directory(temporary));
+        std::ofstream(temporary / "blocker").put('x');
+        SuspendSlots::State beforeFailure, afterFailure;
+        REQUIRE(app.core->captureSuspendedRun(beforeFailure));
+        gameMenuAction(app, app.gameMenu.selected());
+        REQUIRE(!app.returnRequested && app.core->captureSuspendedRun(afterFailure));
+        REQUIRE(beforeFailure == afterFailure);
+        REQUIRE(slots.restore(id, [](const auto &state) {
+            REQUIRE(state == SuspendSlots::State{42});
+            return false;
+        }) == SuspendSlots::RestoreResult::Rejected);
+        REQUIRE(std::filesystem::remove(temporary / "blocker"));
+        REQUIRE(std::filesystem::remove(temporary));
+
+        gameMenuAction(app, app.gameMenu.selected());
+        REQUIRE(app.returnRequested && slots.exists(id));
+        REQUIRE(slots.save(id + "-expected", beforeFailure));
+        if (id == "goatup2" || id == "minos" || id == "minorescue" || id == "gridrunner" ||
+            id == "minotron") {
+            advanceSuspendedRun(app);
+            SuspendSlots::State continued;
+            REQUIRE(app.core->captureSuspendedRun(continued) && continued != beforeFailure);
+            REQUIRE(slots.save(id + "-continued", continued));
+        }
+        showLauncher(app);
+    } else {
+        REQUIRE(slots.exists(id));
+#ifdef MINO_CORE_GOATUP2
+        if (id == "goatup2") {
+            const auto originalBank = readGoatUp2EditedBank(app);
+            const auto newerBank = createGoatUp2EditedBank(app, 0x30002);
+            REQUIRE(newerBank != originalBank);
+            REQUIRE(!startGame(app, id, false, {}, RunLaunch::Resume));
+            REQUIRE(slots.exists(id) && readGoatUp2EditedBank(app) == newerBank);
+            std::string error;
+            goatup2::BankStorage storage(goatUp2EditedBank(app).parent_path());
+            REQUIRE(storage.saveEdited(1, originalBank, error));
+        }
+#endif
+        app.launcher.setSuspendedRunLookup([&](const auto &game) { return slots.exists(game); });
+        app.launcher.returnHome(false);
+        app.launcher.selectGame(id == "gridrunner-classic" ? "gridrunner" : id);
+        app.launcher.key(0, 0, true, false);
+        if (id == "gridrunner-classic" || id == "gridrunner") {
+            for (int i = 0; i < 90; ++i) {
+                app.display.beginFrame();
+                app.launcher.frame(1. / 60);
+            }
+            if (id == "gridrunner-classic")
+                app.launcher.key(0, 1, false, false);
+            app.launcher.key(0, 0, true, false);
+        }
+        REQUIRE(app.launcher.takeRequest().action == Launcher::Action::None);
+        app.launcher.key(0, 0, true, false);
+        const auto request = app.launcher.takeRequest();
+        REQUIRE(request.action == Launcher::Action::ResumeRun && request.gameId == id);
+        REQUIRE(startGame(app, id, false, {}, RunLaunch::Resume));
+        REQUIRE(app.core->canSuspendRun() && !slots.exists(id));
+        SuspendSlots::State restored, afterRedraw;
+        REQUIRE(app.core->captureSuspendedRun(restored));
+        REQUIRE(slots.restore(id + "-expected", [&](const auto &expected) {
+            REQUIRE(restored == expected);
+            return true;
+        }) == SuspendSlots::RestoreResult::Restored);
+        app.display.beginFrame();
+        app.core->frame(0);
+        REQUIRE(app.core->captureSuspendedRun(afterRedraw) && restored == afterRedraw);
+        if (id == "goatup2" || id == "minos" || id == "minorescue" || id == "gridrunner" ||
+            id == "minotron") {
+            advanceSuspendedRun(app);
+            REQUIRE(app.core->captureSuspendedRun(afterRedraw) && restored != afterRedraw);
+            REQUIRE(slots.restore(id + "-continued", [&](const auto &expected) {
+                const auto mismatch = std::mismatch(afterRedraw.begin(), afterRedraw.end(),
+                                                    expected.begin(), expected.end());
+                if (mismatch.first != afterRedraw.end() || mismatch.second != expected.end())
+                    throw std::runtime_error("Resume replay diverged at snapshot byte " +
+                                             std::to_string(mismatch.first - afterRedraw.begin()));
+                return true;
+            }) == SuspendSlots::RestoreResult::Restored);
+        } else {
+            app.display.beginFrame();
+            app.core->frame(1. / 60);
+            REQUIRE(app.core->captureSuspendedRun(afterRedraw) && restored != afterRedraw);
+        }
+        if (id == "gridrunner-classic") {
+            showLauncher(app, false);
+            REQUIRE(slots.save(id, {42}) && slots.save("gridrunner", {17}));
+            REQUIRE(app.launcher.offerSuspendedGame(id));
+            app.launcher.key(0, 0, false, true);
+            REQUIRE(slots.exists(id) && app.launcher.takeRequest().action == Launcher::Action::None);
+            REQUIRE(app.launcher.offerSuspendedGame(id));
+            app.display.beginFrame();
+            app.launcher.frame(1. / 60);
+            const auto surface = app.display.surface();
+            const float scale = std::min(surface.width, surface.height) / 1000.f;
+            const float centerX = surface.width * .5f;
+            const float centerY = surface.height * .5f;
+            REQUIRE(InGameMenu::resumeChoiceAt(centerX, centerY - 8 * scale,
+                                               surface.width, surface.height) == 0);
+            REQUIRE(InGameMenu::resumeChoiceAt(centerX, centerY + 44 * scale,
+                                               surface.width, surface.height) == -1);
+            const float newGameY = centerY + 96 * scale;
+            app.launcher.touch({neon::input::TouchPhase::Down, 83, centerX, newGameY});
+            app.launcher.touch({neon::input::TouchPhase::Up, 83, centerX, newGameY});
+            const auto startNew = app.launcher.takeRequest();
+            REQUIRE(startNew.action == Launcher::Action::StartNewRun && startNew.gameId == id);
+            REQUIRE(slots.exists(id));
+            REQUIRE(startGame(app, id, false, {}, RunLaunch::StartNew));
+            REQUIRE(!app.core->canSuspendRun() && !slots.exists(id));
+            REQUIRE(!app.launcher.offerSuspendedGame(id) && slots.exists("gridrunner"));
+        }
+        app.launcher.setSuspendedRunLookup({});
+        stopGame(app);
+#ifdef MINO_CORE_GOATUP2
+        if (id == "goatup2") {
+            const auto bank = readGoatUp2EditedBank(app);
+            REQUIRE(slots.restore(id + "-bank", [&](const auto &expected) {
+                REQUIRE(bank == expected);
+                return true;
+            }) == SuspendSlots::RestoreResult::Restored);
+        }
+#endif
+        REQUIRE(!slots.exists(id));
+    }
+}
+#endif
+
 int main(int argc, char **argv) {
     try {
         REQUIRE(argc >= 3);
@@ -172,9 +526,26 @@ int main(int argc, char **argv) {
         SDL_Delay(1010);
 #else
         app.launcher.setPaths(app.prefDir);
+#ifdef MINO_COLLECTION_TITLE
+        app.launcher.setVectorMenu(app.gameMenu);
+#endif
         reconfigure(app, false);
         REQUIRE(app.launcher.init(app.host, app.display.surface()));
         app.coreReady = true;
+#ifdef MINO_COLLECTION_TITLE
+        if (argc > 3 &&
+            (std::string(argv[3]) == "--write-suspend" || std::string(argv[3]) == "--restore-suspend")) {
+            persistentRun(app, id, argv[3]);
+            stopGame(app);
+            app.gameMenu.release();
+            app.launcher.shutdown();
+            app.display.shutdown();
+            SDL_GL_DestroyContext(app.gl);
+            SDL_DestroyWindow(app.window);
+            SDL_Quit();
+            return 0;
+        }
+#endif
         if (id == "renderer") {
             retainedBindings(app, lose, es);
             app.launcher.shutdown();

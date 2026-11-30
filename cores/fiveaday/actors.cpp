@@ -16,31 +16,28 @@ void wrapHeading(float &angle) {
     if (double(angle) > Pi)
         angle = float(double(angle) - Tau);
 }
-struct EnemyShot : Wrapped {
-    int ticks = 200;
-    explicit EnemyShot(World &w) : Wrapped(w) {
-        type = 2;
-        frame = 2;
-        radius = targetRadius = .02f;
-    }
-    void run() override {
-        Wrapped::run();
-        --ticks;
-        if ((wrapped & 15) || ticks < 0)
-            dead = true;
-        colour = world.palette(frame == 46 ? 5 : 1);
-        if (frame == 46)
-            angle = -.7853982f;
-        if (ticks < 50)
-            colour.a = (ticks & 4) ? 0 : 1;
-    }
-    void hitBy(Entity &e) override {
-        e.didHit(*this);
-        world.explode(position, .02f, .01f, .002f);
-        dead = true;
-    }
-};
 } // namespace
+EnemyShot::EnemyShot(World &w) : Wrapped(w) {
+    type = 2;
+    frame = 2;
+    radius = targetRadius = .02f;
+}
+void EnemyShot::run() {
+    Wrapped::run();
+    --ticks;
+    if ((wrapped & 15) || ticks < 0)
+        dead = true;
+    colour = world.palette(frame == 46 ? 5 : 1);
+    if (frame == 46)
+        angle = -.7853982f;
+    if (ticks < 50)
+        colour.a = (ticks & 4) ? 0 : 1;
+}
+void EnemyShot::hitBy(Entity &e) {
+    e.didHit(*this);
+    world.explode(position, .02f, .01f, .002f);
+    dead = true;
+}
 void World::radialShoot(const Entity &source, int count, float angle, float spread, float speed) {
     if (count < 1)
         return;

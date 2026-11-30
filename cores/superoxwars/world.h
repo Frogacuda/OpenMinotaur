@@ -8,6 +8,12 @@
 #include <functional>
 #include <string>
 #include <vector>
+#ifdef MINO_PERSISTENT_SUSPEND
+namespace mino {
+class RunStateReader;
+class RunStateWriter;
+}
+#endif
 namespace superoxwars {
 using Vec2 = neon::vec2d;
 struct Colour {
@@ -40,6 +46,9 @@ struct PresentationState {
 };
 class World;
 struct LaunchPod;
+#ifdef MINO_PERSISTENT_SUSPEND
+struct RestoreActor {}; // Allocate without executing the original birth logic.
+#endif
 // entity constructor 31284, motion 3136c, draw 31488. Defaults here name
 // constructor stores; game-specific allocation-dependent fields stay separate.
 struct Entity {
@@ -114,6 +123,9 @@ struct MessageLine {
     Colour colour;
 };
 struct Ship : GameEntity {
+#ifdef MINO_PERSISTENT_SUSPEND
+    Ship(World &w, RestoreActor) : GameEntity(w) {}
+#endif
     enum class State { Flying, Hit, Waiting, GameOver };
     State state = State::Flying;
     float shotSpeed = .009f, fireRate = .05f, firePhase = 1, trailDistance = 0;

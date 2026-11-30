@@ -16,6 +16,7 @@
 #include "about_screen.h"
 #include "launcher.h"
 #include "launcher_transition.h"
+#include "suspend_slots.h"
 #include "ui_assets.h"
 #endif
 #include "input.h"
@@ -686,6 +687,13 @@ void gameMenuAction(App &app, InGameMenu::Action action) {
         reconfigure(app);
     } else if (action == Action::Exit) {
         app.returnRequested = true;
+    } else if (action == Action::Suspend) {
+        SuspendSlots::State state;
+        if (app.core->captureSuspendedRun(state) &&
+            SuspendSlots(app.savesRoot).save(app.gameId, state))
+            app.returnRequested = true;
+        else
+            app.gameMenu.showSuspendError();
     }
 }
 
@@ -701,7 +709,7 @@ void toggleGameMenu(App &app) {
     for (int i = 0; i < kMaxPads; ++i)
         neutral[size_t(i)].connected = app.input.pads()[i].connected;
     app.core->pads(neutral.data(), kMaxPads);
-    app.gameMenu.open();
+    app.gameMenu.open(app.core->canSuspendRun());
     app.gameMenuPage = GameMenuPage::Root;
     app.muteGameForMenu = true;
     app.gameMenuAxis = 0;
@@ -928,7 +936,9 @@ void observeNeonPerformance(App &app, const NeonFrameTimer::Sample &sample) {
 }
 #endif
 
-void stopGame(App &app, bool keepShellAudio = false) {
+enum class ProgressSave { Write, Skip };
+
+void stopGame(App &app, bool keepShellAudio = false, ProgressSave progress = ProgressSave::Write) {
     // The shell callback owns its synth and never reads a core. The game
     // callback must finish before its core or samples can be destroyed.
 #ifndef MINO_STANDALONE_GAME
@@ -944,7 +954,8 @@ void stopGame(App &app, bool keepShellAudio = false) {
         return;
 #endif
     app.input.cancelTouches(app.core);
-    app.core->save();
+    if (progress == ProgressSave::Write)
+        app.core->save();
     app.host.flushAchievements();
 #ifdef MINO_COLLECTION_TITLE
     if (inGameMenu(app))
@@ -965,8 +976,8 @@ void stopGame(App &app, bool keepShellAudio = false) {
 }
 
 #ifndef MINO_STANDALONE_GAME
-void showLauncher(App &app, bool entrance = true) {
-    stopGame(app, true);
+void showLauncher(App &app, bool entrance = true, ProgressSave progress = ProgressSave::Write) {
+    stopGame(app, true, progress);
     app.core = &app.launcher;
     app.coreReady = true;
     app.gameId = "launcher";
@@ -1001,8 +1012,11 @@ void returnToLauncher(App &app) {
     showLauncher(app, !animated);
 }
 
+enum class RunLaunch { Fresh, Resume, StartNew };
+
 bool startGame(App &app, const std::string &requestedId, bool animate = false,
-               const LauncherTransition::FrameObserver &observer = {}) {
+               const LauncherTransition::FrameObserver &observer = {},
+               RunLaunch runLaunch = RunLaunch::Fresh) {
     const CoreEntry *entry = findCore(requestedId);
     if (!entry)
         return false;
@@ -1069,6 +1083,27 @@ bool startGame(App &app, const std::string &requestedId, bool animate = false,
         app.launcher.showMessage("Could not start game",
                                  "Check the bundled game assets and the application log. "
                                  "Re-extract the complete release package if files are missing.");
+        return false;
+    }
+    if (runLaunch == RunLaunch::Resume) {
+        using Result = SuspendSlots::RestoreResult;
+        const auto result = SuspendSlots(app.savesRoot).restore(id, [&](const auto &state) {
+            return !app.quit && !app.paused && app.core->restoreSuspendedRun(state);
+        });
+        if (result != Result::Restored) {
+            app.launchTransition.cancel();
+            showLauncher(app, true, ProgressSave::Skip);
+            app.launcher.showMessage("Could not resume", result == Result::Missing
+                ? "There is no suspended run available."
+                : "The suspended run could not be loaded. Try again or start a new game.");
+            return false;
+        }
+    } else if (runLaunch == RunLaunch::StartNew &&
+               (app.quit || app.paused || !SuspendSlots(app.savesRoot).discard(id))) {
+        app.launchTransition.cancel();
+        showLauncher(app, true, ProgressSave::Skip);
+        app.launcher.showMessage("Could not start a new game",
+                                 "The suspended game is still available. Please try again.");
         return false;
     }
     app.coreReady = true;
@@ -1405,6 +1440,12 @@ int main(int argc, char **argv) {
     refreshOptions(app);
     applyWindow(app);
     app.launcher.setPaths(prefDir);
+#ifdef MINO_COLLECTION_TITLE
+    app.launcher.setVectorMenu(app.gameMenu);
+#endif
+    app.launcher.setSuspendedRunLookup([&app](const std::string &id) {
+        return SuspendSlots(app.savesRoot).exists(id);
+    });
     app.launcher.setShellAudio(app.shellAudio);
     applyShellAudioMode(app);
     app.launcher.setAchievements(app.host.achievements);
@@ -1429,8 +1470,8 @@ int main(int argc, char **argv) {
         exitCode = 1;
     }
 #else
-    if (!gameArg.empty() && gameArg != "launcher" && !startGame(app, gameArg) &&
-        !screenshot.empty()) {
+    if (!gameArg.empty() && gameArg != "launcher" && !app.launcher.offerSuspendedGame(gameArg) &&
+        !startGame(app, gameArg) && !screenshot.empty()) {
         app.quit = true;
         exitCode = 1;
     }
@@ -1786,8 +1827,15 @@ int main(int argc, char **argv) {
 #endif
         ) {
             const auto request = app.launcher.takeRequest();
-            if (request.action == Launcher::Action::Launch) {
-                startGame(app, request.gameId, true);
+            if (request.action == Launcher::Action::Launch ||
+                request.action == Launcher::Action::ResumeRun ||
+                request.action == Launcher::Action::StartNewRun) {
+                auto choice = RunLaunch::Fresh;
+                if (request.action == Launcher::Action::ResumeRun)
+                    choice = RunLaunch::Resume;
+                else if (request.action == Launcher::Action::StartNewRun)
+                    choice = RunLaunch::StartNew;
+                startGame(app, request.gameId, choice != RunLaunch::Resume, {}, choice);
                 last = SDL_GetTicksNS();
                 dt = 1.0 / 60; // Transition/loading is not simulation catch-up.
             } else if (request.action == Launcher::Action::Quit)

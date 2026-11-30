@@ -8,6 +8,9 @@ struct PodLaunch {
     float fraction = 0;
 };
 struct LaunchPod : GameEntity {
+#ifdef MINO_PERSISTENT_SUSPEND
+    LaunchPod(World &w, RestoreActor) : GameEntity(w) {}
+#endif
     PodLaunch launch;
     int remaining = 0;
     LaunchPod(World &, const PodLaunch &);
@@ -29,6 +32,9 @@ class WaveController {
     float fraction = 0, fractionStep = 0;
 
   private:
+#ifdef MINO_PERSISTENT_SUSPEND
+    friend class Scene;
+#endif
     World &world_;
     int script_ = 0;
     std::array<uint32_t, 1024> seeds_{};

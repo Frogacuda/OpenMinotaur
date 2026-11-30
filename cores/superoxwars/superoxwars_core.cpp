@@ -8,6 +8,9 @@
 #include "original_tables.h"
 #include "neon/controller_session.h"
 #include "neon/sample_audio.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "run_state_io.h"
+#endif
 #include <filesystem>
 #include <algorithm>
 #include <atomic>
@@ -31,6 +34,9 @@ class SuperOxWarsCore final : public Core {
     std::string recordsPath_;
     std::atomic<bool> suspended_{false};
     bool rendered_ = false;
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool awaitingRunFrame_ = false;
+#endif
     double accumulator_ = 0;
     uint64_t presentationSession_ = 0;
     uint32_t directions_ = 0, sessionAchievements_ = 0;
@@ -65,6 +71,20 @@ class SuperOxWarsCore final : public Core {
         if (!front_.records.save(recordsPath_))
             host_->log("Super Ox Wars records could not be saved");
     }
+    void connectWorld(superoxwars::World &world) {
+        world.sound = [this](int sample, int gain) { audio_.play(sample, gain, 0); };
+        world.achievement = [this](int id) {
+            front_.goal(id);
+            sessionAchievements_ |= 1u << id;
+            front_.records.achievements |= 1u << id;
+            persist();
+        };
+        world.checkpoint = [this, &world](int level) {
+            front_.records.checkpoint(world, level);
+            front_.records.captureTotals(world);
+            persist();
+        };
+    }
     void replaceWorld(bool demo, int level = 0) {
         audio_.stopAll();
         scene_.reset();
@@ -76,18 +96,7 @@ class SuperOxWarsCore final : public Core {
         world_->relativeControls = front_.records.touchMode == 0;
         world_->tabletTouch = tabletTouch();
         scene_ = std::make_unique<superoxwars::Scene>(*world_);
-        world_->sound = [this](int sample, int gain) { audio_.play(sample, gain, 0); };
-        world_->achievement = [this](int id) {
-            front_.goal(id);
-            sessionAchievements_ |= 1u << id;
-            front_.records.achievements |= 1u << id;
-            persist();
-        };
-        world_->checkpoint = [this](int level) {
-            front_.records.checkpoint(*world_, level);
-            front_.records.captureTotals(*world_);
-            persist();
-        };
+        connectWorld(*world_);
         front_.attach(*world_, *scene_);
         front_.run(*world_, *scene_);
         clearMessages_ = true;
@@ -95,6 +104,9 @@ class SuperOxWarsCore final : public Core {
         fingers_ = {};
         accumulator_ = 0;
         rendered_ = false;
+#ifdef MINO_PERSISTENT_SUSPEND
+        awaitingRunFrame_ = false;
+#endif
     }
     void commands(uint32_t edge) {
         if (!world_)
@@ -310,11 +322,70 @@ class SuperOxWarsCore final : public Core {
         return superoxwars::widgetSnapshot(*world_, *scene_, front_.records, presentationSession_,
                                            suspended_ || world_->paused);
     }
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool canSuspendRun() const override {
+        return world_ && scene_ && world_->player && !suspended_ && !startup_.blocking() &&
+               front_.screen == Screen::Playing &&
+               front_.phase == superoxwars::Frontend::Phase::Play && !world_->paused &&
+               !world_->demo && world_->player->state != superoxwars::Ship::State::GameOver &&
+               world_->coverageStop.empty();
+    }
+    bool captureSuspendedRun(std::vector<uint8_t> &state) const override {
+        if (!canSuspendRun())
+            return false;
+        RunStateWriter io(state);
+        io(uint32_t(1), accumulator_, presentationSession_, sessionAchievements_, previousAccelX_);
+        if (!scene_->writeSuspendedRun(io))
+            return false;
+        front_.writeSuspendedRun(io);
+        return true;
+    }
+    bool restoreSuspendedRun(const std::vector<uint8_t> &state) override {
+        if (!world_ || front_.screen != Screen::Loading)
+            return false;
+        RunStateReader io(state);
+        uint32_t version = 0, achievements = 0;
+        uint64_t session = 0;
+        double accumulator = 0;
+        float previousAccel = 0;
+        io(version, accumulator, session, achievements, previousAccel);
+        if (!io.valid() || version != 1 || accumulator < 0 || accumulator >= 1. / 60)
+            return false;
+        auto world = std::make_unique<superoxwars::World>();
+        auto scene = std::make_unique<superoxwars::Scene>(*world);
+        if (!scene->restoreSuspendedRun(io, front_) || !front_.restoreSuspendedRun(io))
+            return false;
+        world->blueCollected = std::max(world->blueCollected, front_.records.blueCollected);
+        world->redCollected = std::max(world->redCollected, front_.records.redCollected);
+        front_.connect(*world, *scene);
+        connectWorld(*world);
+        scene_.reset();
+        world_ = std::move(world);
+        scene_ = std::move(scene);
+        accumulator_ = accumulator;
+        presentationSession_ = session;
+        sessionAchievements_ = achievements;
+        previousAccelX_ = previousAccel;
+        clearMessages_ = true;
+        appliedTextRevision_ = ~uint64_t(0);
+        startup_.release();
+        host_->startupPresentationFinished();
+        awaitingRunFrame_ = true;
+        return true;
+    }
+#endif
     void frame(double dt) override {
         if (startup_.frame(dt))
             return;
         if (suspended_ || !world_)
             return;
+        const double elapsed = std::clamp(dt, 0., .1);
+#ifdef MINO_PERSISTENT_SUSPEND
+        if (awaitingRunFrame_ && accumulator_ + elapsed < 1. / 60) {
+            accumulator_ += elapsed;
+            return;
+        }
+#endif
         // Start sensors only after the launch/loading transition has finished.
         // Android can reject an open while its activity changes orientation.
         const bool wantMotion = front_.records.tiltEnabled || !front_.controllerConnected();
@@ -326,7 +397,10 @@ class SuperOxWarsCore final : public Core {
                                "gameplay entry or resume");
             } else
                 host_->enableMotion(false);
-            previousAccelX_ = 0;
+#ifdef MINO_PERSISTENT_SUSPEND
+            if (!awaitingRunFrame_)
+#endif
+                previousAccelX_ = 0;
             motionWanted_ = wantMotion;
             motionStarted_ = true;
             refreshCapabilities();
@@ -341,7 +415,7 @@ class SuperOxWarsCore final : public Core {
             world_->lateralTilt = 0;
             previousAccelX_ = 0;
         }
-        accumulator_ += std::clamp(dt, 0., .1);
+        accumulator_ += elapsed;
         try {
             bool stepped = false;
             while (accumulator_ >= 1. / 60) {
@@ -370,6 +444,9 @@ class SuperOxWarsCore final : public Core {
                 backend_.execute(*world_);
                 host_->observeOriginalAchievements(world_->sessionAchievements);
                 stepped = true;
+#ifdef MINO_PERSISTENT_SUSPEND
+                awaitingRunFrame_ = false;
+#endif
             }
             if (!stepped && !rendered_) {
                 front_.prepare(*world_, *scene_, text_, interface_);

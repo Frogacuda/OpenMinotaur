@@ -85,6 +85,15 @@ class GoalMessages {
             sy = current.y;
         }
     };
+#ifdef MINO_PERSISTENT_SUSPEND
+    template <class IO, class M> static void suspendedState(IO &io, M &messages) {
+        for (auto &line : messages.lines_) {
+            io.text(line.text);
+            io(line.y, line.fromY, line.targetY, line.exitY, line.sx, line.sy, line.amount,
+               line.alpha, line.colourPhase, line.state, line.hold);
+        }
+    }
+#endif
     void clear() {
         lines_ = {};
         glyphs_.clear();

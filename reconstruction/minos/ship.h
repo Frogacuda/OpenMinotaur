@@ -10,6 +10,9 @@
 // Fields are named by their effect where it is established, otherwise by offset.
 #pragma once
 #include "entity.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include <string>
+#endif
 #include "cavern_launch.h"
 #include "neon/math.h"
 #include "neon/input.h"
@@ -29,6 +32,9 @@ struct PlayState {
         stmPalette[0].unpackRGBA(0x0080ffffu);
     } // stm::stm 0x5637c: palette [0]
     virtual ~PlayState() = default;
+#ifdef MINO_PERSISTENT_SUSPEND
+    PlayState &operator=(PlayState &&) noexcept = default;
+#endif
     // ---- services ----
     virtual void playSample(int id, int sampleVolume) {
         (void)id;
@@ -122,6 +128,10 @@ struct PlayState {
         const char *text = nullptr;
     };
     MessageSlot slots[10];
+#ifdef MINO_PERSISTENT_SUSPEND
+    // Own the text recovered from disk. Game-authored messages still use literals.
+    std::array<std::string, 10> restoredMessages;
+#endif
     void setMessage(int k, int32_t count, int32_t row, int32_t colour, const char *text) {
         slots[k].count = count;
         slots[k].row = row;

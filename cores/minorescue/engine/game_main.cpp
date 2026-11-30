@@ -38,6 +38,7 @@ constexpr uint32_t kSelOff = 0x0000307fu;
 
 constexpr int kHumSample[2] = {12, 13};
 int g_humRefs[2] = {0, 0}; // saucerSound()::refcount
+std::array<float, 4> gameColourPhases{}; // feedback pair and battle timer pair
 
 // Text line `i` of a scroller page, nullptr for a blank line; past either
 // end reads as the "^" end marker (the original read the neighbouring data).
@@ -97,6 +98,14 @@ void spaceWars::releaseSaucerSound(int big) {
 }
 
 // ========================================================== construction ====
+
+#ifdef MINO_PERSISTENT_SUSPEND
+std::array<float, 4> gameplayColourPhases() { return gameColourPhases; }
+
+void restoreGameplayColourPhases(const std::array<float, 4> &phases) {
+    gameColourPhases = phases;
+}
+#endif
 
 spaceWars::spaceWars() {
     for (int t = 0; t < 2; t++)
@@ -633,7 +642,8 @@ int spaceWars::drawScoreDigits(int alignRight, sprite *s, float w, int player) {
 
 // Tanks / jets: each team's kills, then (player 4) the time left.
 int spaceWars::drawKillsDigits(sprite *s, float w, int player) {
-    static float ph2 = 0, ph3 = 0;
+    auto &ph2 = gameColourPhases[2];
+    auto &ph3 = gameColourPhases[3];
     int buf[2];
     int n = nPlayers < 2 ? 2 : nPlayers;
     if (player < 4) {
@@ -1245,7 +1255,8 @@ void spaceWars::run() {
     infoScrollAxis = actions.scroll;
     static int idleTimer = 600;
     static int dinger = 0, dingctr = 30;
-    static float phase1 = 0, phase2 = 0;
+    auto &phase1 = gameColourPhases[0];
+    auto &phase2 = gameColourPhases[1];
     cellGrid *g = grid;
     if (!inited) {
         if (!g)

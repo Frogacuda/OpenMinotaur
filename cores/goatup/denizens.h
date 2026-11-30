@@ -82,6 +82,10 @@ class Denizens {
     };
     std::vector<Contact> contacts() const;
     int count() const;
+#ifdef MINO_PERSISTENT_SUSPEND
+    void writeSuspendedRun(mino::RunStateWriter &) const;
+    bool restoreSuspendedRun(mino::RunStateReader &);
+#endif
 
   private:
     struct Actor;

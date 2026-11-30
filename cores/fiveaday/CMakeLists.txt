@@ -1,4 +1,8 @@
 add_library(mino_fiveaday_rules STATIC world.cpp actors.cpp ship.cpp palette.cpp score.cpp boss.cpp bonus.cpp next_enemies.cpp mines.cpp phase_enemies.cpp game_over.cpp records.cpp)
+if(MINO_PERSISTENT_SUSPEND)
+    target_sources(mino_fiveaday_rules PRIVATE suspended_run.cpp)
+    target_include_directories(mino_fiveaday_rules PRIVATE ${PROJECT_SOURCE_DIR}/include)
+endif()
 target_include_directories(mino_fiveaday_rules PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(mino_fiveaday_rules PUBLIC neon_engine)
 target_link_libraries(mino_fiveaday_rules PRIVATE neon_source_numeric)

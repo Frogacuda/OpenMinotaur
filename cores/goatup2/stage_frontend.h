@@ -5,9 +5,15 @@
 #include "neon/menu_navigation.h"
 #include "neon/controller_session.h"
 namespace goatup2 {
+#ifdef MINO_PERSISTENT_SUSPEND
+namespace suspend { struct Access; }
+#endif
 // Original +3b4/+3d4 frontend lists, represented independently of live actors.
 // Controller focus is a host addition; it invokes the same actions as touch.
 class StageFrontend {
+#ifdef MINO_PERSISTENT_SUSPEND
+    friend struct suspend::Access;
+#endif
   public:
     enum class Page { Loading, Title, Banks, Preview, Playing, Editor, Credits, Attract };
     enum Action {

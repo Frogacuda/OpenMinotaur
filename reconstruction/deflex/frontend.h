@@ -76,6 +76,11 @@ class Frontend {
     void back();
     void cancel();
     void tick();
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool canSuspendRun() const;
+    bool writeSuspendedRun(mino::RunStateWriter &) const;
+    bool restoreSuspendedRun(mino::RunStateReader &);
+#endif
     bool paused() const {
         return page == Page::Paused || (page == Page::Scores && returnPage_ == Page::Paused);
     }

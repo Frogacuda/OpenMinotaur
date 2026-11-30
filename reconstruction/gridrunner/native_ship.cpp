@@ -26,6 +26,13 @@ BulletWorld &ShipWorld::bulletBindings() {
         throw std::logic_error("Original bullet game binding missing");
     return *bullets_;
 }
+#ifdef MINO_PERSISTENT_SUSPEND
+const BulletWorld &ShipWorld::bulletBindings() const {
+    if (!bullets_)
+        throw std::logic_error("Original bullet game binding missing");
+    return *bullets_;
+}
+#endif
 ShipWorld &Ship::sourceWorld() {
     if (!world_)
         throw std::logic_error("Original Ship update requires its game binding");

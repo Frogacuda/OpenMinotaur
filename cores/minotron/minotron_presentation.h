@@ -11,6 +11,13 @@ class PresentationObserver {
     mino::PresentationState sample(const Neon_Internals::theGame *) const;
     mino::PresentationState widgets(const Neon_Internals::theGame *) const;
 
+#ifdef MINO_PERSISTENT_SUSPEND
+    template <class IO, class P> static void suspendedState(IO &io, P &p) {
+        io(p.session_, p.completed_, p.bombs_, p.extraLives_, p.active_, p.beforeState_,
+           p.beforeBombs_, p.beforeLives_, p.beforeLove_, p.loveDuration_);
+    }
+#endif
+
   private:
     uint64_t session_ = 0, completed_ = 0, bombs_ = 0, extraLives_ = 0;
     bool active_ = false;

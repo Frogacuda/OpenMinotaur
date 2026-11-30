@@ -4,6 +4,9 @@ namespace superoxwars {
 // GBE presentation retains the original tile index and publishes a separate
 // muzzle position after drawing its armour stack.
 struct GroundEnemy : GameEntity {
+#ifdef MINO_PERSISTENT_SUSPEND
+    GroundEnemy(World &w, RestoreActor) : GameEntity(w) {}
+#endif
     int cell = 0, armour = 0, archetype = 0, bias = 0, reward = 10, deathSound = 8;
     int gunState = 0, burstCount = 2, burstLeft = 0, gunMode = 2, gunChance = 64, shotCount = 0;
     // Kind 9 disables layer drawing and does not initialize its layer style;
@@ -23,6 +26,9 @@ struct GroundEnemy : GameEntity {
     void aimAndFire();
 };
 struct Crater : GroundEnemy {
+#ifdef MINO_PERSISTENT_SUSPEND
+    Crater(World &w, RestoreActor tag) : GroundEnemy(w, tag) {}
+#endif
     float phase = 0, phaseStep = .01f;
     Vec2 positionDelta;
     const uint32_t *cycle = nullptr;
@@ -31,6 +37,9 @@ struct Crater : GroundEnemy {
 };
 // The eye shares turret combat but publishes its own pupil/muzzle position.
 struct Eyeball : GroundEnemy {
+#ifdef MINO_PERSISTENT_SUSPEND
+    Eyeball(World &w, RestoreActor tag) : GroundEnemy(w, tag) {}
+#endif
     Eyeball(World &w, int tile) : GroundEnemy(w, tile, 5) {}
     void run() override;
     void prepare(std::vector<ActorDraw> &) override;

@@ -13,6 +13,9 @@
 #include <cstdio>
 
 #include "game.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "../suspend/scene.h"
+#endif
 #include "game_entities.h"
 #include "game_tables.h"
 #include "grid_menus.h"
@@ -49,6 +52,19 @@ void runList(entity *&list) {
 } // namespace
 
 // Touch hit-testing and controller focus supply the same menu activation ID.
+#ifdef MINO_PERSISTENT_SUSPEND
+RunPhaseState gameplayRunState() {
+    return {s_idleTimer, s_tr, s_buttonDebounce, s_interpolant};
+}
+
+void restoreGameplayRunState(const RunPhaseState &state) {
+    s_idleTimer = state.idleTimer;
+    s_tr = state.lastBeast;
+    s_buttonDebounce = state.buttonDebounce;
+    s_interpolant = state.fade;
+}
+#endif
+
 void theGame::menuInput(int activationLabel) {
     cellGrid *g = grid;
     s_idleTimer = 6000;

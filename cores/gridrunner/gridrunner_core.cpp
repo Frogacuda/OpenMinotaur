@@ -4,6 +4,9 @@
 #include "../../reconstruction/gridrunner/native_classic.h"
 #include "../../reconstruction/gridrunner/native_levels.h"
 #include "../../reconstruction/gridrunner/native_star.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "../../reconstruction/gridrunner/suspended_campaign.h"
+#endif
 #include "controls.h"
 #include "core_api.h"
 #include "engine/game.h"
@@ -19,6 +22,9 @@
 #include "neon_resources.h"
 #include "original_frontend.h"
 #include "original_messages.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "run_state_io.h"
+#endif
 #include "sample_audio.h"
 #include "startup_screen.h"
 #include "text_menus.h"
@@ -444,6 +450,53 @@ class GridrunnerCore final : public Core {
     void mixAudio(float *output, int frames) override {
         mixer_.mix(output, frames);
     }
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool canSuspendRun() const override {
+        if (!playing() || suspended_ || startup_.blocking())
+            return false;
+        if (classic_)
+            return classicGame_.runInProgress();
+        return native_ && native_->currentShip() && native_->state() == NativeGrid::State::Playing &&
+               !starting_ && !startingNext_ && !devStart_ && frontend_.readyToStart();
+    }
+    bool captureSuspendedRun(std::vector<uint8_t> &state) const override {
+        if (!canSuspendRun())
+            return false;
+        if (!classic_)
+            return captureEnhancedRun(state);
+        RunStateWriter io(state);
+        io(uint32_t(1), frame_, accumulator_, presentationSession_, expertMode_, pauseAlpha_);
+        classicGame_.writeSuspendedRun(io);
+        return true;
+    }
+    bool restoreSuspendedRun(const std::vector<uint8_t> &state) override {
+        if (active_)
+            return false;
+        if (!classic_)
+            return restoreEnhancedRun(state);
+        RunStateReader io(state);
+        uint32_t version = 0;
+        int frame = 0;
+        double accumulator = 0, pauseAlpha = 0;
+        uint64_t session = 0;
+        bool expert = false;
+        io(version, frame, accumulator, session, expert, pauseAlpha);
+        if (!io.valid() || version != 1 || frame < 0 || accumulator < 0 || accumulator >= kTick ||
+            !classicGame_.restoreSuspendedRun(io))
+            return false;
+        auto bind = renderState_.bind();
+        frame_ = frame;
+        accumulator_ = accumulator;
+        waves_.beat = frame_;
+        expertMode_ = expert;
+        pauseAlpha_ = pauseAlpha;
+        presentationSession_ = session;
+        active_ = true;
+        cancelInput();
+        rebuildButtons();
+        return true;
+    }
+#endif
     void save() override {
         auto bind = renderState_.bind();
         if (!host_)
@@ -502,6 +555,84 @@ class GridrunnerCore final : public Core {
     }
 
   private:
+    gr::reconstruction::ios::Vec2 nativeTextureSize(int32_t frame) const {
+        const auto *art = resources_.sprite(frame);
+        if (!art)
+            throw std::logic_error("Original native sprite dimensions unavailable");
+        return {double(art->w), double(art->h)};
+    }
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool captureEnhancedRun(std::vector<uint8_t> &state) const {
+        RunStateWriter io(state);
+        io(uint32_t(1), frame_, accumulator_, presentationSession_, expertMode_, survival_,
+           pauseAlpha_, pauseMenuAlpha_, shipsLost_, feedbackFlash_, selectedLevel_);
+        gridrunner::OriginalFrontend::suspendedState(io, frontend_);
+        gridrunner::GoalMessages::suspendedState(io, messages_);
+        gr::reconstruction::ios::suspend::stars(io, stars_);
+        gr::reconstruction::ios::suspend::draw(io, nativeDraw_);
+        gr::reconstruction::ios::suspend::draw(io, starDraw_);
+        return native_->writeSuspendedRun(io);
+    }
+    bool restoreEnhancedRun(const std::vector<uint8_t> &state) {
+        RunStateReader io(state);
+        uint32_t version = 0;
+        int frame = 0, selectedLevel = 0;
+        double accumulator = 0, pauseAlpha = 0, pauseMenuAlpha = 0;
+        uint64_t session = 0;
+        int64_t shipsLost = 0;
+        float feedback = 0;
+        bool expert = false, survival = false;
+        io(version, frame, accumulator, session, expert, survival, pauseAlpha, pauseMenuAlpha,
+           shipsLost, feedback, selectedLevel);
+        if (!io.valid() || version != 1 || frame < 0 || accumulator < 0 || accumulator >= kTick ||
+            selectedLevel < 0)
+            return false;
+        gridrunner::OriginalFrontend front;
+        gridrunner::GoalMessages messages;
+        auto stars = stars_;
+        gr::reconstruction::ios::DrawFrame draw, starDraw;
+        gridrunner::OriginalFrontend::suspendedState(io, front);
+        gridrunner::GoalMessages::suspendedState(io, messages);
+        gr::reconstruction::ios::suspend::stars(io, stars);
+        gr::reconstruction::ios::suspend::draw(io, draw);
+        gr::reconstruction::ios::suspend::draw(io, starDraw);
+        if (!io.valid() || !front.readyToStart())
+            return false;
+        auto game = std::make_unique<NativeGrid>(
+            NativeGrid::Restore{}, [this](int32_t f) { return nativeTextureSize(f); },
+            &sessionRandom_);
+        const auto originalSeed = sessionRandom_.state();
+        if (!game->restoreSuspendedRun(io) || game->survival != survival) {
+            sessionRandom_.seed(originalSeed);
+            return false;
+        }
+        auto bind = renderState_.bind();
+        native_ = std::move(game);
+        frontend_ = std::move(front);
+        messages_ = std::move(messages);
+        stars_ = std::move(stars);
+        nativeDraw_ = std::move(draw);
+        starDraw_ = std::move(starDraw);
+        frame_ = frame;
+        accumulator_ = accumulator;
+        waves_.beat = frame;
+        presentationSession_ = session;
+        expertMode_ = expert;
+        survival_ = survival;
+        pauseAlpha_ = pauseAlpha;
+        pauseMenuAlpha_ = pauseMenuAlpha;
+        shipsLost_ = shipsLost;
+        feedbackFlash_ = feedback;
+        selectedLevel_ = selectedLevel;
+        active_ = true;
+        cancelInput();
+        rebuildButtons();
+        startup_.release();
+        host_->startupPresentationFinished();
+        return true;
+    }
+#endif
+
     const char *scoreFile() const {
         return classic_ ? "ios-rules-highscores.txt" : "highscores.txt";
     }
@@ -737,12 +868,7 @@ class GridrunnerCore final : public Core {
         messages_.clear();
         const int nativeStart = demo ? 0 : startLevel();
         native_ = std::make_unique<NativeGrid>(
-            [this](int32_t frame) {
-                const auto *art = resources_.sprite(frame);
-                if (!art)
-                    throw std::logic_error("Original native sprite dimensions unavailable");
-                return gr::reconstruction::ios::Vec2{double(art->w), double(art->h)};
-            },
+            [this](int32_t frame) { return nativeTextureSize(frame); },
             sessionRandom_.state(), uint32_t(frame_),
             demo || survival_ ? 1
             : devStart_       ? 3

@@ -24,6 +24,9 @@ namespace Neon_Internals {
 // generator (Park-Miller "minimal standard", 16807 multiplier).
 constexpr int kRandMax = 0x7fffffff;
 void neonSrand(uint32_t seed);
+#ifdef MINO_PERSISTENT_SUSPEND
+uint32_t neonRandomState();
+#endif
 int neonRand();
 
 // --------------------------------------------------------------- vec2d -----

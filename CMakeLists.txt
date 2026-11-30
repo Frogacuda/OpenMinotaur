@@ -47,9 +47,12 @@ target_include_directories(mino_achievement_checks PRIVATE include engine/includ
 set(MINO_STANDALONE_GAME "" CACHE STRING "Build one lean game instead of the iOX collection")
 set_property(CACHE MINO_STANDALONE_GAME PROPERTY STRINGS "" all minotron minorescue goatup minos gridrunner gridrunner-classic fiveaday superoxwars deflex goatup2)
 if(MINO_STANDALONE_GAME)
+    set(MINO_PERSISTENT_SUSPEND OFF)
     include(cmake/StandaloneGame.cmake)
     return()
 endif()
+set(MINO_PERSISTENT_SUSPEND ON)
+add_compile_definitions(MINO_PERSISTENT_SUSPEND)
 add_subdirectory(engine)
 add_subdirectory(cores/goatup)
 add_library(mino_cores STATIC platform/core_registry.cpp)
@@ -173,7 +176,27 @@ target_link_libraries(mino_launcher PUBLIC mino_shared mino_cores mino_glad SDL3
 
 set(PLATFORM_SOURCES
     platform/main.cpp platform/display.cpp platform/input.cpp
-    platform/settings.cpp)
+    platform/settings.cpp platform/suspend_slots.cpp)
+
+if(BUILD_TESTING AND NOT ANDROID)
+    find_package(Threads REQUIRED)
+    add_executable(mino_suspend_run_checks EXCLUDE_FROM_ALL
+        tests/suspend_run.cpp platform/suspend_slots.cpp)
+    target_include_directories(mino_suspend_run_checks PRIVATE include platform)
+    target_link_libraries(mino_suspend_run_checks PRIVATE mino_gridrunner_rules mino_goatup_rules
+        mino_fiveaday_rules mino_superoxwars_rules mino_miniz
+        Threads::Threads)
+    if(TARGET mino_deflex_rules)
+        target_link_libraries(mino_suspend_run_checks PRIVATE mino_deflex_rules)
+        target_compile_definitions(mino_suspend_run_checks PRIVATE MINO_DEFLEX_SUSPEND_CHECK)
+    endif()
+    add_test(NAME check.suspend-run
+        COMMAND ${CMAKE_COMMAND}
+            "-DCHECK=$<TARGET_FILE:mino_suspend_run_checks>"
+            "-DOUTPUT=${PROJECT_BINARY_DIR}/check-output/suspend-run"
+            -P "${PROJECT_SOURCE_DIR}/tests/suspend_run.cmake")
+    set_tests_properties(check.suspend-run PROPERTIES LABELS "collection" TIMEOUT 60)
+endif()
 
 add_executable(mino_launcher_checks EXCLUDE_FROM_ALL tests/launcher_contracts.cpp
     platform/settings.cpp platform/display.cpp)
@@ -408,6 +431,8 @@ if(MINO_LIVE_BEZELS OR (MINO_LIVE_WIDGETS AND MINO_WIDGET_RENDERER))
 endif()
 if(MINO_LIVE_WIDGETS AND MINO_WIDGET_RENDERER)
     target_compile_definitions(mino_launcher PRIVATE MINO_LIVE_WIDGETS_OPTION)
+    target_sources(mino_launcher PRIVATE platform/in_game_menu.cpp)
+    target_link_libraries(mino_launcher PUBLIC mino_widget_renderer)
     target_compile_definitions(mino_launcher_checks PRIVATE MINO_LIVE_WIDGETS_OPTION)
     add_library(mino_collection_title STATIC platform/collection_title.cpp)
     target_link_libraries(mino_collection_title PRIVATE mino_baked_assets)
@@ -449,12 +474,30 @@ inline constexpr const char minotaurRescueWidgetDocument[] = R"WidgetML(@MINORES
 ]=] @ONLY)
     foreach(shell_target IN ITEMS ${APP_TARGET} mino_app_resume_checks)
         if(TARGET ${shell_target})
-            target_sources(${shell_target} PRIVATE platform/gameplay_widgets.cpp platform/in_game_menu.cpp)
+            target_sources(${shell_target} PRIVATE platform/gameplay_widgets.cpp)
             target_include_directories(${shell_target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
             target_link_libraries(${shell_target} PRIVATE mino_collection_title)
             target_compile_definitions(${shell_target} PRIVATE MINO_COLLECTION_TITLE)
         endif()
     endforeach()
+    if(BUILD_TESTING AND MINO_GRAPHICS_CHECKS AND TARGET mino_app_resume_checks)
+        set(suspend_menu_games gridrunner-classic gridrunner)
+        foreach(game IN ITEMS goatup deflex fiveaday superoxwars goatup2 minos minorescue minotron)
+            string(TOUPPER "${game}" core)
+            if(MINO_CORE_${core})
+                list(APPEND suspend_menu_games ${game})
+            endif()
+        endforeach()
+        foreach(game IN LISTS suspend_menu_games)
+            add_test(NAME check.suspend-run-menu.${game}
+                COMMAND ${CMAKE_COMMAND}
+                    "-DCHECK=$<TARGET_FILE:mino_app_resume_checks>"
+                    "-DOUTPUT=${PROJECT_BINARY_DIR}/check-output/suspend-run-menu/${game}"
+                    "-DMENU_GAME=${game}"
+                    -P "${PROJECT_SOURCE_DIR}/tests/suspend_run.cmake")
+            set_tests_properties(check.suspend-run-menu.${game} PROPERTIES LABELS "graphics" TIMEOUT 60)
+        endforeach()
+    endif()
 endif()
 
 if(MINO_LIVE_BEZELS)

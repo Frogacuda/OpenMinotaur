@@ -6,6 +6,11 @@
 #include <cstdint>
 #include <vector>
 
+namespace mino {
+class RunStateReader;
+class RunStateWriter;
+}
+
 namespace gr::reconstruction::ios {
 // stm's floating record is indexed by its collision cell, not a transient
 // sprite list. A later integer poke replaces that cell, including its marker.
@@ -64,6 +69,11 @@ class Classic {
     void title(int high = 0, uint32_t clock = 0);
     void start(int grid = 1);
     void tick(double dx, double dy, uint32_t clock);
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool runInProgress() const;
+    void writeSuspendedRun(mino::RunStateWriter &) const;
+    bool restoreSuspendedRun(mino::RunStateReader &);
+#endif
     State state() const {
         return state_;
     }
@@ -87,6 +97,9 @@ class Classic {
     }
 
   private:
+#ifdef MINO_PERSISTENT_SUSPEND
+    template <typename Archive, typename Game> static void transferRun(Archive &, Game &);
+#endif
     friend struct ClassicSourceChecks;
     void initOldGR();
     void status();

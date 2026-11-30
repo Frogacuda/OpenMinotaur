@@ -7,6 +7,9 @@
 #include "original_tables.h"
 #include "neon/controller_session.h"
 #include "neon/sample_audio.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "run_state_io.h"
+#endif
 #include <atomic>
 #include <cstdio>
 #include <filesystem>
@@ -41,6 +44,9 @@ class GoatUpCore final : public Core {
     std::array<Finger, 4> fingers_{};
     double accumulator_ = 0;
     bool rendered_ = false, canSave_ = true;
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool awaitingRunFrame_ = false;
+#endif
     int menu_ = 0, best_ = 0;
     uint64_t presentationSession_ = 0;
     float pauseAlpha_ = 0;
@@ -151,6 +157,16 @@ class GoatUpCore final : public Core {
     bool motionValid_ = false;
     bool failed_ = false;
     std::vector<goatup::ActorDraw> backgroundCache_, foregroundCache_;
+    void connectWorld(goatup::World &w) {
+        w.game.stopSound = [this](int n) { mixer_.stop(n); };
+        w.actors.sound = [this](int n, int shift) { mixer_.play(n, 8 << shift, 0); };
+        w.actors.spriteSize = [this](int frame) {
+            const auto *entry = backend_.resources().sprite(frame);
+            if (!entry)
+                throw std::runtime_error("Missing original GoatUp sprite");
+            return goatup::Vec2{double(entry->w), double(entry->h)};
+        };
+    }
     void restart(bool gameplay = true) {
         mixer_.stopAll();
         fingers_ = {};
@@ -160,16 +176,11 @@ class GoatUpCore final : public Core {
         const uint32_t stream = world_ ? world_->random.state() : 1u;
         world_ = std::make_unique<goatup::World>(records_, stream, gameplay);
         ++presentationSession_;
-        auto &w = *world_;
-        w.game.stopSound = [this](int n) { mixer_.stop(n); };
-        w.actors.sound = [this](int n, int shift) { mixer_.play(n, 8 << shift, 0); };
-        w.actors.spriteSize = [this](int frame) {
-            const auto *entry = backend_.resources().sprite(frame);
-            if (!entry)
-                throw std::runtime_error("Missing original GoatUp sprite");
-            return goatup::Vec2{double(entry->w), double(entry->h)};
-        };
+        connectWorld(*world_);
         rendered_ = false;
+#ifdef MINO_PERSISTENT_SUSPEND
+        awaitingRunFrame_ = false;
+#endif
         accumulator_ = 0;
         menu_ = 0;
         failed_ = false;
@@ -348,6 +359,54 @@ class GoatUpCore final : public Core {
     const CoreInfo &info() const override {
         return Info;
     }
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool canSuspendRun() const override {
+        return world_ && !failed_ && !suspended_ && !startup_.blocking() &&
+               front_.screen == goatup::Frontend::Screen::Playing &&
+               !world_->paused && !world_->game.gameOver && !world_->game.demo;
+    }
+    bool captureSuspendedRun(std::vector<uint8_t> &state) const override {
+        if (!canSuspendRun())
+            return false;
+        RunStateWriter io(state);
+        io(uint32_t(1), accumulator_, presentationSession_, front_.ticks, pauseAlpha_,
+           revealPause_, previousAccel_);
+        world_->writeSuspendedRun(io);
+        return true;
+    }
+    bool restoreSuspendedRun(const std::vector<uint8_t> &state) override {
+        if (!world_ || front_.screen != goatup::Frontend::Screen::Loading)
+            return false;
+        RunStateReader io(state);
+        uint32_t version = 0;
+        uint64_t session = 0;
+        int ticks = 0;
+        double accumulator = 0, previousAccel = 0;
+        float pauseAlpha = 0;
+        bool revealPause = false;
+        io(version, accumulator, session, ticks, pauseAlpha, revealPause, previousAccel);
+        if (!io.valid() || version != 1 || accumulator < 0 || accumulator >= 1. / 60 || ticks < 0)
+            return false;
+        auto candidate = std::make_unique<goatup::World>(records_, 1, false);
+        if (!candidate->restoreSuspendedRun(io))
+            return false;
+        connectWorld(*candidate);
+        world_ = std::move(candidate);
+        accumulator_ = accumulator;
+        presentationSession_ = session;
+        front_.screen = goatup::Frontend::Screen::Playing;
+        front_.ticks = ticks;
+        front_.paletteTicks = world_->game.ticks;
+        front_.highest = std::max(front_.highest, world_->game.highestPlatform);
+        pauseAlpha_ = pauseAlpha;
+        revealPause_ = revealPause;
+        previousAccel_ = previousAccel;
+        startup_.release();
+        host_->startupPresentationFinished();
+        awaitingRunFrame_ = true;
+        return true;
+    }
+#endif
     bool init(Host &host, const SurfaceInfo &surface) override {
         if (!startup_.begin(host, surface))
             return false;
@@ -622,7 +681,14 @@ class GoatUpCore final : public Core {
                 backend_.feedbackState = world_->feedback;
                 backend_.execute(world_->random);
                 rendered_ = true;
+#ifdef MINO_PERSISTENT_SUSPEND
+                awaitingRunFrame_ = false;
+#endif
             }
+#ifdef MINO_PERSISTENT_SUSPEND
+            if (awaitingRunFrame_)
+                return;
+#endif
             if (!rendered_) {
                 backend_.feedbackState = world_->feedback;
                 backend_.execute(world_->random);

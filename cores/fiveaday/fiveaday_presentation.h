@@ -41,6 +41,14 @@ class PresentationObserver {
     int trail() const {
         return trail_;
     }
+#ifdef MINO_PERSISTENT_SUSPEND
+    void restore(uint64_t completed, uint64_t rescued, int trail) {
+        reset();
+        completed_ = completed;
+        rescued_ = rescued;
+        trail_ = trail;
+    }
+#endif
 
   private:
     std::vector<const Fruit *> collected_;

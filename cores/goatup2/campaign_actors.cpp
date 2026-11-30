@@ -1,4 +1,7 @@
 #include "campaign_actors.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "suspend_state.h"
+#endif
 #include "actor_tables.h"
 #include "neon/entity_list.h"
 #include "neon/integer.h"
@@ -35,6 +38,10 @@ const std::array<int32_t, 16> &enemyRecord(int kind, int variant) {
 // Base entity with its own update (0x623e0), not a falling stage particle.
 class LaunchFlash final : public StageActor {
   public:
+#ifdef MINO_PERSISTENT_SUSPEND
+    LaunchFlash(StageRuntime &w, RestoreActor)
+        : StageActor(w, {}, 0, false) {}
+#endif
     explicit LaunchFlash(StageActor &target)
         : StageActor(target.owner(), target.owner().allocation, 0, false) {
         directWorldDraw = true;
@@ -637,4 +644,22 @@ void CannonballActor::hitBy(StageActor *other) {
     sound(owner(), 80);
     StageActor::hitBy(other);
 }
+#ifdef MINO_PERSISTENT_SUSPEND
+namespace suspend {
+bool writeLaunchFlash(mino::RunStateWriter &io, const StageActor &a) {
+    const auto *flash = dynamic_cast<const LaunchFlash *>(&a);
+    if (!flash)
+        return false;
+    io(uint32_t(ActorKind::LaunchFlash), flash->opacity);
+    return true;
+}
+
+std::unique_ptr<StageActor> readLaunchFlash(mino::RunStateReader &io, StageRuntime &w) {
+    auto flash = std::make_unique<LaunchFlash>(w, RestoreActor{});
+    io(flash->opacity);
+    return flash;
+}
+} // namespace suspend
+#endif
+
 } // namespace goatup2

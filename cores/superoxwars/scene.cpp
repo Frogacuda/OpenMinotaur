@@ -5,6 +5,9 @@
 #include "original_tables.h"
 #include "effects.h"
 #include "ground_features.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "suspend_state.h"
+#endif
 #include <stdexcept>
 #include <algorithm>
 namespace superoxwars {
@@ -13,6 +16,9 @@ struct Backdrop : GameEntity {
     bool galaxy = false;
     float depth = 0, spin = 0;
     float &speed;
+#ifdef MINO_PERSISTENT_SUSPEND
+    Backdrop(World &w, float &scrollSpeed, RestoreActor) : GameEntity(w), speed(scrollSpeed) {}
+#endif
     Backdrop(World &w, float &scrollSpeed, Vec2 at, bool large)
         : GameEntity(w), galaxy(large), speed(scrollSpeed) {
         position = at;
@@ -96,6 +102,39 @@ struct Gauge : GameEntity {
     }
 };
 } // namespace
+#ifdef MINO_PERSISTENT_SUSPEND
+bool suspend::writeSceneActor(mino::RunStateWriter &io, const Entity &actor) {
+    if (const auto *backdrop = dynamic_cast<const Backdrop *>(&actor)) {
+        io(uint32_t(LocalActor::Backdrop));
+        base(io, *backdrop);
+        io(backdrop->galaxy, backdrop->depth, backdrop->spin);
+        return true;
+    }
+    if (const auto *gauge = dynamic_cast<const Gauge *>(&actor)) {
+        io(uint32_t(LocalActor::Gauge));
+        base(io, *gauge);
+        io(gauge->red);
+        return true;
+    }
+    return false;
+}
+std::unique_ptr<Entity> suspend::readSceneActor(mino::RunStateReader &io, Scene &scene,
+                                               LocalActor kind) {
+    if (kind == LocalActor::Backdrop) {
+        auto actor = std::make_unique<Backdrop>(scene.world, scene.speed, RestoreActor{});
+        base(io, *actor);
+        io(actor->galaxy, actor->depth, actor->spin);
+        return actor;
+    }
+    if (kind == LocalActor::Gauge) {
+        auto actor = std::make_unique<Gauge>(scene.world, false);
+        base(io, *actor);
+        io(actor->red);
+        return actor;
+    }
+    return {};
+}
+#endif
 void Scene::start(int level) {
     world.clearGameplay();
     world.clearMessages();
@@ -146,6 +185,9 @@ void Scene::start(int level) {
     }
     for (int n = 0; n < 50; ++n)
         world.add(Domain::Scenery, new Backdrop(world, speed, {}, false));
+    connect();
+}
+void Scene::connect() {
     world.sceneTick = [this] { tick(); };
     world.terrainDraw = [this](auto &out) { terrain.prepare(out); };
     world.launchEnemy = [this](const LaunchPod &p) {

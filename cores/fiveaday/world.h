@@ -9,6 +9,11 @@
 #include <string>
 #include <vector>
 
+namespace mino {
+class RunStateReader;
+class RunStateWriter;
+}
+
 namespace fiveaday {
 constexpr double Pi = 3.141592654, Tau = 6.2831853072;
 struct Vec2 {
@@ -55,6 +60,7 @@ struct Input {
     }
 };
 class World;
+struct RestoreActor {}; // Allocate the concrete actor without running a gameplay birth.
 struct Entity {
     World &world;
     Entity *prev = nullptr;
@@ -130,6 +136,12 @@ struct Bullet : Entity {
     void run() override;
     void didHit(Entity &) override;
 };
+struct EnemyShot : Wrapped {
+    int ticks = 200;
+    explicit EnemyShot(World &);
+    void run() override;
+    void hitBy(Entity &) override;
+};
 struct Attacker : Wrapped {
     bool suppressDeathBlast = false;
     float damageRange = .6f;
@@ -154,6 +166,7 @@ struct Attacker : Wrapped {
     void prepare(std::vector<ActorDraw> &) override;
 };
 struct HomingMissile : Attacker {
+    HomingMissile(World &w, RestoreActor) : Attacker(w) {}
     int lifetime = 500;
     bool retireWhenCulled = true;
     HomingMissile(World &, const Attacker &, bool special = false);
@@ -168,6 +181,7 @@ struct BomberGunAllocationInputs {
     int shotTicks, shotInterval, shotChance;
 };
 struct Bomber : Attacker {
+    Bomber(World &w, RestoreActor) : Attacker(w) {}
     int bombTicks = 60, bombInterval = 60, soundTicks = 0, soundInterval = 480;
     Bomber(World &, const Launch &, BomberGunAllocationInputs);
     void run() override;
@@ -175,6 +189,7 @@ struct Bomber : Attacker {
     void didHit(Entity &) override;
 };
 struct Bomb : Entity {
+    Bomb(World &w, RestoreActor) : Entity(w) {}
     int state = 0, fuse = 0, shotCount = 5;
     float spin = 0, triggerRadius = 0;
     Bomb(World &, const Bomber &);
@@ -183,16 +198,19 @@ struct Bomb : Entity {
     void explode();
 };
 struct MinotaurKiller : Attacker {
+    MinotaurKiller(World &w, RestoreActor) : Attacker(w) {}
     MinotaurKiller(World &, const Launch &);
     void run() override;
 };
 struct Miner : Attacker {
+    Miner(World &w, RestoreActor) : Attacker(w) {}
     float mineTravel = 0, mineSpacing = .1f, spawnRange = .4f, baseTurn = 0;
     int mineStyle = 0;
     Miner(World &, const Launch &);
     void run() override;
 };
 struct Mine : Wrapped {
+    Mine(World &w, RestoreActor) : Wrapped(w) {}
     int remaining = 200;
     float spin = 0;
     Mine(World &, const Entity &);
@@ -200,6 +218,7 @@ struct Mine : Wrapped {
     void hitBy(Entity &) override;
 };
 struct Jellyfish : Wrapped {
+    Jellyfish(World &w, RestoreActor) : Wrapped(w) {}
     int phase = 0, phaseTicks = 0, restTicks = 100, diveTicks = 200, shotTicks = 150,
         shotInterval = 150, shotCount = 8;
     float topSpeed = .006f, speed = .006f, targetHeading = 0, travel = 0;
@@ -211,6 +230,7 @@ struct Jellyfish : Wrapped {
     void didHit(Entity &) override;
 };
 struct PinkPlane : Wrapped {
+    PinkPlane(World &w, RestoreActor) : Wrapped(w) {}
     uint32_t shotPattern = 0, soundPattern = 0, patternCursor = 0;
     int phase = 0, phaseTicks = 0, restTicks = 100, diveTicks = 100, pulses = 0, pulseCount = 0,
         beatTicks = 7, beatInterval = 7, shotCount = 1;
@@ -220,6 +240,7 @@ struct PinkPlane : Wrapped {
     void hitBy(Entity &) override;
 };
 struct DecoyCloud : Wrapped {
+    DecoyCloud(World &w, RestoreActor) : Wrapped(w) {}
     int phase = 0, phaseTicks = 0, restTicks = 100, diveTicks = 500, bursts = 2, burstCount = 2,
         shotTicks = 50, shotInterval = 50;
     float targetHeading = 0, speed = .001f;
@@ -233,6 +254,7 @@ struct BossAllocationInputs {
     bool reflectionLatch;
 };
 struct Boss : Attacker {
+    Boss(World &w, RestoreActor) : Attacker(w), reflectionLatch(false) {}
     int maximumHealth = 1;
     float healthFraction = 1, displayHealth = 1, hitFlash = 0;
     bool reflectionLatch;
@@ -243,6 +265,7 @@ struct Boss : Attacker {
     void prepare(std::vector<ActorDraw> &) override;
 };
 struct Fruit : Wrapped {
+    Fruit(World &w, RestoreActor) : Wrapped(w) {}
     enum class State { Loose, Collected, Fading, Carried };
     State state = State::Carried;
     Attacker *parent = nullptr;
@@ -255,6 +278,7 @@ struct Fruit : Wrapped {
     void hitBy(Entity &) override;
 };
 struct Cloud : Wrapped {
+    Cloud(World &w, RestoreActor) : Wrapped(w) {}
     float phase = 0, phaseStep = 0, spin = 0, minAlpha = 0, targetAlpha = 0, alphaScale = 1,
           flash = 0;
     Colour flashColour;
@@ -273,17 +297,25 @@ struct Glow : Entity {
     void run() override;
 };
 struct ProgressFruit : Entity {
+    ProgressFruit(World &w, RestoreActor) : Entity(w) {}
     int state = 0, slideTicks = 0;
     float slideStep = -.005f, spin = 0;
     explicit ProgressFruit(World &);
     void run() override;
 };
 struct BonusFruit : Entity {
+    BonusFruit(World &w, RestoreActor) : Entity(w) {}
     float spin = 0, travel = 0;
     explicit BonusFruit(World &);
     void run() override;
 };
+struct Dash : Entity {
+    float travel = 0;
+    using Entity::Entity;
+    void run() override;
+};
 struct StageSun : Entity {
+    StageSun(World &w, RestoreActor) : Entity(w) {}
     uint32_t flashColour = 0;
     float flashRadius = 0;
     bool sounded = false, released = false;
@@ -296,6 +328,7 @@ struct Message {
     Colour colour;
 };
 struct GameOverFruit : Entity {
+    GameOverFruit(World &w, RestoreActor) : Entity(w) {}
     Vec2 target;
     float spin = 0;
     int delay = 0, state = 0;
@@ -397,5 +430,9 @@ class World {
         return ship.state == Ship::State::Flying && ship.integrity > 0;
     }
     void prepareForeground(std::vector<ActorDraw> &, bool drawHud = true);
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool writeSuspendedRun(mino::RunStateWriter &) const;
+    bool restoreSuspendedRun(mino::RunStateReader &);
+#endif
 };
 } // namespace fiveaday

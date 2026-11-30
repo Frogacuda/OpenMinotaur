@@ -1,10 +1,16 @@
 #pragma once
 #include "stage_hud.h"
 namespace goatup2 {
+#ifdef MINO_PERSISTENT_SUSPEND
+namespace suspend { struct Access; }
+#endif
 // Normal-play entry/completion and the BETWEEN LEVELS branch of 0x42f28.
 // Title/editor/game-complete/game-over reports remain separate mechanisms;
 // this class does not replace them with a common guessed report algorithm.
 class StageSession {
+#ifdef MINO_PERSISTENT_SUSPEND
+    friend struct suspend::Access;
+#endif
   public:
     enum class Phase { Playing, BetweenLevels, NextLevel, GameComplete, GameOver, Done };
     void beginRun(StageRuntime &, int startingOrdinal = 0);

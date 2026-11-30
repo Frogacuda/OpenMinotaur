@@ -3,6 +3,11 @@
 #include "neon/source_random.h"
 #include <cstdint>
 
+namespace mino {
+class RunStateReader;
+class RunStateWriter;
+}
+
 namespace goatup {
 struct ClimbContext;
 class Climber;
@@ -44,6 +49,10 @@ class Effects {
     int particles() const;
     int trails() const;
     int hearts() const;
+#ifdef MINO_PERSISTENT_SUSPEND
+    void writeSuspendedRun(mino::RunStateWriter &, const TowerSurface &) const;
+    bool restoreSuspendedRun(mino::RunStateReader &, ClimbContext &, Climber &);
+#endif
 
   private:
     struct Star;

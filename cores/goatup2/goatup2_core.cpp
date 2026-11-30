@@ -8,6 +8,9 @@
 #include "loading_art.h"
 #include "bank_storage.h"
 #include "editor_view.h"
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "suspend_state.h"
+#endif
 #include "neon/entity_list.h"
 #include "neon/integer.h"
 #include <algorithm>
@@ -327,11 +330,114 @@ class GoatStageCore final : public Core {
         world_.reset();
         backend_.release();
     }
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool canSuspendRun() const override {
+        return world_ && world_->goat && !suspended_ && !startup_.blocking() &&
+               frontend_.page == UI::Page::Playing && !frontend_.paused && !frontend_.editing &&
+               session_.phase() == goatup2::StageSession::Phase::Playing &&
+               !world_->terminal && !world_->originalPauseFlag && world_->attractTicks == 0 &&
+               pendingTransition_ == 0 && !fileSelection_;
+    }
+    bool captureSuspendedRun(std::vector<uint8_t> &state) const override {
+        if (!canSuspendRun())
+            return false;
+        using goatup2::suspend::Access;
+        RunStateWriter io(state);
+        io(uint32_t(1), frame_, accumulator_, pendingReset_, idleCreditsNext_,
+           presentationSession_, observedStage_, observedFollowers_, observedWorld_ == world_.get());
+        io.text(levelName_);
+        Access::frontend(io, frontend_);
+        // Keep the exact source of the campaign, including any player-authored stages.
+        // Record files can advance independently of that campaign data.
+        goatup2::suspend::scalars(io, editorBankSource_[size_t(frontend_.bank)], goatup2::BankCapacity);
+        Access::session(io, session_);
+        Access::presentation(io, presentation_);
+        Access::controls(io, controls_);
+        Access::hud(io, hud_);
+        return goatup2::suspend::writeWorld(io, *world_);
+    }
+    bool restoreSuspendedRun(const std::vector<uint8_t> &state) override {
+        if (!world_ || frontend_.page != UI::Page::Title || frame_ != 0)
+            return false;
+        using goatup2::suspend::Access;
+        RunStateReader io(state);
+        uint32_t version = 0, frame = 0;
+        double accumulator = 0;
+        bool reset = false, creditsNext = false, observedWorld = false;
+        uint64_t presentationSession = 0;
+        int observedStage = -1, observedFollowers = 0;
+        io(version, frame, accumulator, reset, creditsNext, presentationSession,
+           observedStage, observedFollowers, observedWorld);
+        if (!io.valid() || version != 1 || accumulator < 0 || accumulator >= 1. / 60)
+            return false;
+        std::string levelName;
+        io.text(levelName);
+        UI front;
+        Access::frontend(io, front);
+        if (!io.valid() || !UI::campaignPlayable(front.bank) || front.level < 0 ||
+            front.level >= goatup2::BankStageSlots || unsigned(front.touchMode) > 1)
+            return false;
+        const size_t bank = size_t(front.bank);
+        std::vector<uint8_t> source;
+        goatup2::suspend::scalars(io, source, goatup2::BankCapacity);
+        if (!io.valid() || source != editorBankSource_[bank])
+            return false;
+        goatup2::StageSession session;
+        goatup2::StagePresentation presentation;
+        goatup2::StageControls controls;
+        goatup2::StageHud hud;
+        Access::session(io, session);
+        Access::presentation(io, presentation);
+        Access::controls(io, controls);
+        Access::hud(io, hud);
+        auto world = goatup2::suspend::readWorld(io);
+        if (!world || !io.complete() ||
+            !Access::bindBank(session, frontend_.banks[bank], world->stageIndex))
+            return false;
+        const auto &stage = frontend_.banks[bank].stages[size_t(world->stageIndex)];
+        if (presentation.visibleColumns_ != stage.displayWidth ||
+            presentation.visibleRows_ != stage.displayHeight)
+            return false;
+        // Install the active UI fields while keeping the loaded banks and records in place.
+        Access::applyFrontend(frontend_, front);
+        session_ = std::move(session);
+        presentation_ = std::move(presentation);
+        controls_ = std::move(controls);
+        hud_ = std::move(hud);
+        world_ = std::move(world);
+        levelName_ = std::move(levelName);
+        frame_ = frame;
+        accumulator_ = accumulator;
+        pendingReset_ = reset;
+        idleCreditsNext_ = creditsNext;
+        presentationSession_ = presentationSession;
+        observedStage_ = observedStage;
+        observedFollowers_ = observedFollowers;
+        observedWorld_ = observedWorld ? world_.get() : nullptr;
+        startup_.release();
+        host_->startupPresentationFinished();
+        host_->enableMotion(frontend_.tiltEnabled && motionAvailable_);
+        backend_.clearHud();
+        backend_.applyHud(hud_);
+        awaitingRunFrame_ = true;
+        return true;
+    }
+#endif
     void frame(double dt) override {
         if (startup_.frame(dt))
             return;
         if (!world_)
             return;
+#ifdef MINO_PERSISTENT_SUSPEND
+        if (awaitingRunFrame_) {
+            const double elapsed = std::clamp(dt, 0., .25);
+            if (accumulator_ + elapsed < 1. / 60) {
+                accumulator_ += elapsed;
+                return;
+            }
+            awaitingRunFrame_ = false;
+        }
+#endif
         frontend_.capabilities(host_->touchControlsAvailable(), motionAvailable_, *world_);
         controls_.motion(frontend_.tiltEnabled ? host_->motion() : MotionState{},
                          frontend_.tiltEnabled);
@@ -982,6 +1088,9 @@ class GoatStageCore final : public Core {
     bool suspended_ = false, rendered_ = false, pendingReset_ = false, saving_ = false,
          attractMuted_ = false, idleCreditsNext_ = false;
     int pendingTransition_ = 0;
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool awaitingRunFrame_ = false;
+#endif
 };
 } // namespace
 extern const CoreEntry kGoatUp2Core = {&Info, []() -> Core * { return new GoatStageCore; }};

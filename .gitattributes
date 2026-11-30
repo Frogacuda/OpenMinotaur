@@ -10,3 +10,7 @@
 *.bin -text
 *.ttf -text
 *.woff2 -text
+# The game asset manifest records these files with CRLF bytes.
+assets/games/*/NeonResources.xml text eol=crlf
+assets/games/*/UiTheme.xml text eol=crlf
+assets/games/*/bundled.ini text eol=crlf

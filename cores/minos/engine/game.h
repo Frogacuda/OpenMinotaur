@@ -8,6 +8,9 @@
 #include "entity.h"
 #include "game_states.h"
 #include <memory>
+#ifdef MINO_PERSISTENT_SUSPEND
+#include "run_state_io.h"
+#endif
 
 namespace NEON_GAME {
 namespace Neon_Internals {
@@ -71,6 +74,10 @@ class theGame final : public minos::GameServices, public minos::cavern::MapHost 
     // Input maps to the original hardware-button word
     // (prefs +0xc84): d-pad left 8 / right 2 (run() steps the analog axis), thrust 0x10.
     void setPadInput(double stickX, bool thrustButton);
+#ifdef MINO_PERSISTENT_SUSPEND
+    bool writeSuspendedRun(mino::RunStateWriter &) const;
+    bool restoreSuspendedRun(mino::RunStateReader &);
+#endif
 
   private:
     struct CoreHud;
