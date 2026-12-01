@@ -71,7 +71,7 @@ void suspendedActorGraph() {
     w->working[54 * 100 + 49] = 0;
     w->explode(*w->goat, 8);
     w->showScore(*w->goat, 150, 3, 3, 0);
-    StageParticleBirth particle;
+    StageParticleBirth particle{};
     particle.colourRamp = headbuttColourRamp();
     particle.phase = .25f;
     particle.phaseRate = .0625f;

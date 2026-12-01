@@ -91,7 +91,7 @@ LiveWidgets for any developers who wish to use these features in their own proje
 
 Version 1.0 includes the nine Infostand
 guides and supports suspending an active run across app restarts.
-See the [release notes](RELEASE-NOTES.md) for changes in 1.0 and earlier versions.
+See the [release notes](RELEASE-NOTES.md) for changes in 1.0.1 and earlier versions.
 
 ## Build
 
@@ -117,14 +117,27 @@ cmake --build build
 ./build/minotaur
 ```
 
-### Linux and macOS release packages
+### Desktop release packages
+
+GitHub Actions builds desktop packages on pushes to `main` and `patch/**`.
+The **Desktop packages** workflow uploads separate full collection and standalone
+archives for Windows x64, Linux x64, Apple silicon, and Intel Macs.
+
+For a patch release, update the version in `CMakeLists.txt` and
+`platform/build_info.h` and add a matching `# Version X.Y.Z` section to
+`RELEASE-NOTES.md`. Push a matching tag such as `v1.0.1`. Once all four builds
+pass, the workflow creates a draft GitHub release and attaches the archives and
+their combined SHA-256 manifest. Review the draft before publishing it.
+Signed Android packages use the separate release signing procedure below.
+
+#### Local Linux and macOS packages
 
 The local packaging script builds the full iOX
 collection and a separate archive of all ten standalone executables, including
 Gridrunner Classic. It uses the pinned SDL3 source and embeds both SDL3 and the
 game assets. Each archive is accompanied by a SHA-256 checksum.
 
-- **Linux x86-64** can use Ubuntu 22.04 (glibc 2.35) as its build baseline. Extract
+- **Linux x86-64** release builds use Ubuntu 24.04. Extract
   the `.tar.gz` and run `./minotaur` for the collection or run the game by its
   executable name from the standalone archive. The games need a desktop with
   OpenGL 3.3 support.

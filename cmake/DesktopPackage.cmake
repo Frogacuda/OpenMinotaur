@@ -1,5 +1,5 @@
-if(NOT APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    message(FATAL_ERROR "MINO_DESKTOP_PACKAGE requires macOS or Linux")
+if(NOT WIN32 AND NOT APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "MINO_DESKTOP_PACKAGE requires Windows, macOS or Linux")
 endif()
 get_target_property(_mino_sdl_type SDL3::SDL3 TYPE)
 if(NOT _mino_sdl_type STREQUAL "STATIC_LIBRARY")

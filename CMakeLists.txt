@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.20)
-project(OpenMinotaur VERSION 1.0 LANGUAGES C CXX)
+project(OpenMinotaur VERSION 1.0.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include(CTest)
 option(MINO_GRAPHICS_CHECKS "Register graphics/window integration tests with CTest" OFF)
-option(MINO_DESKTOP_PACKAGE "Enable the Linux or macOS release package install" OFF)
+option(MINO_DESKTOP_PACKAGE "Enable the desktop release package install" OFF)
 include(cmake/ProjectPolicy.cmake)
 include(cmake/GameOptions.cmake)
 include(cmake/BakedAssets.cmake)
