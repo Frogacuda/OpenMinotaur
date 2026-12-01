@@ -1,3 +1,7 @@
+# Version 1.0.1
+
+- Gridrunner responds to a held controller stick as soon as the next grid starts.
+
 # Version 1.0
 
 ## Suspend and resume

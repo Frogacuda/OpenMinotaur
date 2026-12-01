@@ -684,14 +684,17 @@ class GridrunnerCore final : public Core {
     int best() const {
         return std::max(shownScore(), scores_.entry(int(mode()), 0).score);
     }
-    void cancelInput() {
-        controllerFrame_.clear();
-        pad_ = {};
-        speedModifierHeld_ = false;
+    void cancelTouchInput() {
         touchControl_.cancel();
         touching_ = false;
         touchButton_ = -1;
         touchPauseHotspot_ = false;
+    }
+    void cancelInput() {
+        controllerFrame_.clear();
+        pad_ = {};
+        speedModifierHeld_ = false;
+        cancelTouchInput();
         inputGate_ = true;
         heldDx_ = heldDy_ = 0;
         repeat_ = 0;
@@ -950,7 +953,8 @@ class GridrunnerCore final : public Core {
                         frontend_.startTransition();
                         startingNext_ = true;
                         nativeDraw_.prepare(*native_);
-                        cancelInput();
+                        // The grid changes while the player is still in control.
+                        cancelTouchInput();
                         host_->log("Native campaign advanced to grid %d: score %d, lives %d",
                                    native_->level() + 1, native_->points(), native_->ac.lives);
                     }
@@ -974,7 +978,7 @@ class GridrunnerCore final : public Core {
                 startGame();
             if (startingNext_ && frontend_.readyToStart()) {
                 startingNext_ = false;
-                cancelInput();
+                cancelTouchInput();
             } else if (!active_ && frontend_.demoRequested())
                 startDemo();
         }

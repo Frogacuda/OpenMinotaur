@@ -80,8 +80,8 @@ android {
             appIcon: standaloneGame ? '@drawable/standalone_icon' : '@drawable/ic_launcher']
         minSdk 24
         targetSdk 35
-        versionCode providers.gradleProperty('appVersionCode').getOrElse('217').toInteger()
-        versionName providers.gradleProperty('appVersionName').getOrElse('1.0')
+        versionCode providers.gradleProperty('appVersionCode').getOrElse('218').toInteger()
+        versionName providers.gradleProperty('appVersionName').getOrElse('1.0.1')
         externalNativeBuild {
             cmake {
                 arguments "-DANDROID_STL=c++_static", "-DMINO_STANDALONE_GAME=${standaloneGame}",
