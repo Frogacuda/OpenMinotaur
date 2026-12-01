@@ -1,5 +1,6 @@
 # Version 1.0.1
 
+- Gridrunner responds to a held controller stick as soon as the next grid starts.
 - Added desktop release packages for Linux x86-64 and for Apple silicon and Intel Macs.
 - Fixed an uninitialized particle in a Goat Up 2 build test.
 
