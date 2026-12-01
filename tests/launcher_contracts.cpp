@@ -900,10 +900,13 @@ struct LauncherChecks {
         REQUIRE(l.page() == Screen::Home && l.focus() == iox::home::options);
         settle(l);
 
+        const auto pagesBeforeShelf = l.issueTextures_;
+        REQUIRE(l.shelfCoversTexture_ && l.aboutWood_);
         click(l, iox::home::about);
         REQUIRE(l.page() == Screen::About);
         l.setControllerPrompts({true, "A", "B"});
         capture("about");
+        REQUIRE(l.issueTextures_ == pagesBeforeShelf);
         const AboutRackLayout rack(l.layout_);
         REQUIRE(rack.columns == (portrait ? 3 : 4));
         REQUIRE(rack.rows == (portrait ? 4 : 3));
@@ -1008,8 +1011,8 @@ struct LauncherChecks {
         REQUIRE(!l.visibleControl(2));
         click(l, 0);
         click(l, AboutRackLayout::firstGame + 3);
-        REQUIRE(l.readingIssue() && l.issuePageCount() == 6 && l.issueTextures_[3][0]);
         l.frame(.4);
+        REQUIRE(l.readingIssue() && l.issuePageCount() == 6 && l.issueTextures_[3][0]);
         for (int i = 1; i < l.issuePageCount(); ++i) {
             click(l, 2);
             l.frame(.4);

@@ -142,13 +142,16 @@ void Launcher::drawMagazine(const MenuRect &cover, int issue) {
     rect({cover.x + 2, cover.y + 1, cover.w, cover.h - 1}, {.95f, .87f, .75f},
          {.68f, .56f, .44f});
     const int guide = issue - AboutRackLayout::firstGame;
-    if (about && !aboutShelfTexture_) {
-        const auto image = ui::aboutShelfCover();
-        aboutShelfTexture_ = loadTexture(image.data, image.size);
-    }
-    if (auto texture = about ? aboutShelfTexture_ : issueTexture(guide, 0)) {
-        quad(cover, 0, 0, 1, 1, {1,1,1}, {1,1,1});
-        draw(texture);
+    if (shelfCoversTexture_) {
+        // The baker packs five 200 x 280 covers per row, in shelf order.
+        constexpr int columns = 5, rows = 2;
+        static_assert(AboutRackLayout::back == columns * rows);
+        constexpr float insetU = .5f / (columns * 200), insetV = .5f / (rows * 280);
+        const int x = issue % columns, y = issue / columns;
+        quad(cover, float(x) / columns + insetU, float(y) / rows + insetV,
+             float(x + 1) / columns - insetU, float(y + 1) / rows - insetV,
+             {1,1,1}, {1,1,1});
+        draw(shelfCoversTexture_);
         return;
     }
     rect(cover, design.top, design.bottom);

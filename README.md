@@ -47,12 +47,12 @@ through iOX, a polished, feature-rich compilation experience that includes all n
 games and an attractive GUI to explore them. iOX features:
 
 - Nostalgic retro-mobile interface
+- Skeuomorphism! Live the world Jony Ive dreamed for us.
 - Display settings including resolution and orientation
-- Screen filters for low res, CRT, and Scanlines
+- Screen filters for low-res, CRT, and Scanlines
 - LiveSynth Bezels: Custom light synths that respond to your gameplay.
 - LiveWidgets: Bezel overlays with live gameplay stats in all nine titles.
-- In-game iOX menu for Display and Control settings.
-- Infostand with illustrated guides for all nine games.
+- Infostand with instructions for each game, disguised as retro-magazine parodies.
 
 The iOX interface pays homage to the skeuomorphic design of the early 2010s, a cheeky
 parody that runs on a fictional Minorola device. It features smooth animations and

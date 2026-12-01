@@ -9,11 +9,11 @@
       "symbol": "kInfostandIcon"
     },
     {
-      "file": "platform/ui_assets/about_shelf_cover.jpg",
-      "bytes": 77532,
-      "sha256": "d8feeccc797a4fa65bf609ce8523d4df5b329ee22df7cf77c764f350bd51e050",
+      "file": "platform/ui_assets/infostand_shelf_covers.jpg",
+      "bytes": 256928,
+      "sha256": "9d105fdaf965229193b8bd868a35bf102665cecc564ca4efe8d74a87fff394ee",
       "consumer": "platform/ui_assets.cpp",
-      "symbol": "kAboutShelfCover"
+      "symbol": "kInfostandShelfCovers"
     },
     {
       "file": "platform/ui_assets/minorola_bezel.png",
