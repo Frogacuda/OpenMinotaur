@@ -38,7 +38,10 @@ class FiveADayCore final : public Core {
     // turn an already-held touch into another menu activation.
     std::vector<uint32_t> contacts_;
     bool touchAwaitRelease_ = false;
-    std::array<uint32_t, neon::input::MaxControllers> menuButtons_{};
+    static constexpr uint32_t Confirm = PAD_A | PAD_START;
+    static constexpr uint32_t Back = PAD_B | PAD_BACK;
+    static constexpr uint32_t Directions = PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT;
+    std::array<uint32_t, neon::input::MaxControllers> heldMenuInput_{}, blockedMenuInput_{};
     std::vector<fiveaday::ActorDraw> cache_;
     enum class Screen { Title, Days, Starting, Playing, Scores, Name };
     Screen screen_ = Screen::Title, returnScreen_ = Screen::Title;
@@ -83,9 +86,23 @@ class FiveADayCore final : public Core {
     void click() {
         audio_.play(67, 8 << 12, 0);
     }
+    void blockHeldInput() {
+        fingers_ = {};
+        touchAwaitRelease_ = !contacts_.empty();
+        for (size_t slot = 0; slot < heldMenuInput_.size(); ++slot)
+            for (const auto group : {Confirm, Back, Directions})
+                if (heldMenuInput_[slot] & group)
+                    blockedMenuInput_[slot] |= group;
+    }
+    void setScreen(Screen screen) {
+        if (screen_ != screen) {
+            blockHeldInput();
+            screen_ = screen;
+        }
+    }
     void title() {
         persist();
-        screen_ = Screen::Title;
+        setScreen(Screen::Title);
         clock_ = 0;
         restart();
     }
@@ -96,23 +113,21 @@ class FiveADayCore final : public Core {
         click();
     }
     void begin() {
-        screen_ = Screen::Starting;
+        setScreen(Screen::Starting);
         clock_ = 10;
         buttonPulse_[0] = 2;
-        fingers_ = {};
         click();
     }
     void showScores() {
         returnScreen_ = screen_;
-        screen_ = Screen::Scores;
-        fingers_ = {};
+        setScreen(Screen::Scores);
         click();
     }
     void submitName() {
         scores_.insert(0, name_.empty() ? "PLAYER" : name_, world_->score, world_->level + 1);
         scores_.lastName = name_;
         persist();
-        screen_ = Screen::Scores;
+        setScreen(Screen::Scores);
         returnScreen_ = Screen::Title;
     }
     void enterKey() {
@@ -133,10 +148,9 @@ class FiveADayCore final : public Core {
         if (world_->gameOverFade < 1)
             return;
         if (scores_.qualifies(0, world_->score)) {
-            screen_ = Screen::Name;
+            setScreen(Screen::Name);
             name_.clear();
             key_ = 0;
-            fingers_ = {};
         } else
             title();
     }
@@ -212,7 +226,7 @@ class FiveADayCore final : public Core {
         if (screen_ == Screen::Days && ++clock_ >= -10)
             begin();
         if (screen_ == Screen::Starting && --clock_ < 1) {
-            screen_ = Screen::Playing;
+            setScreen(Screen::Playing);
             restart();
         }
         if (screen_ != Screen::Scores && screen_ != Screen::Name) {
@@ -226,6 +240,7 @@ class FiveADayCore final : public Core {
                 records_.dirty = true;
             }
             if (world_->gameOver && !recorded_) {
+                blockHeldInput();
                 recorded_ = true;
                 records_.fruit += world_->ordinaryFruitTotal;
                 records_.minotaurs += world_->powerFruitTotal;
@@ -261,7 +276,6 @@ class FiveADayCore final : public Core {
     bool awaitingRunFrame_ = false;
 #endif
     int selection_ = 0;
-    uint32_t menuDirections_ = 0;
     void connectWorld(fiveaday::World &world) {
         world.sound = [this](int id, int gain) { audio_.play(id, gain, 0); };
         world.spriteSize = [this](int frame) {
@@ -336,7 +350,7 @@ class FiveADayCore final : public Core {
     }
     void activate() {
         click();
-        fingers_ = {};
+        blockHeldInput();
         if (selection_ == 0)
             world_->paused = false;
         else if (selection_ == 1)
@@ -357,8 +371,7 @@ class FiveADayCore final : public Core {
     void commands(uint32_t edges) {
         if (!world_ || suspended_)
             return;
-        const bool confirm = bool(edges & (PAD_A | PAD_START)),
-                   back = bool(edges & (PAD_B | PAD_BACK));
+        const bool confirm = bool(edges & Confirm), back = bool(edges & Back);
         if (screen_ == Screen::Title) {
             if (back) {
                 persist();
@@ -366,7 +379,7 @@ class FiveADayCore final : public Core {
             } else if (confirm) {
                 day_ = 0;
                 if (records_.unlocked() > 1) {
-                    screen_ = Screen::Days;
+                    setScreen(Screen::Days);
                     clock_ = -1500;
                     world_->messages = {};
                     click();
@@ -393,7 +406,7 @@ class FiveADayCore final : public Core {
                 if (returnScreen_ == Screen::Title)
                     title();
                 else
-                    screen_ = returnScreen_;
+                    setScreen(returnScreen_);
             }
             return;
         }
@@ -439,12 +452,12 @@ class FiveADayCore final : public Core {
                 activate();
             else if (back || edges & PAD_START) {
                 world_->paused = false;
-                fingers_ = {};
+                blockHeldInput();
             }
         } else if (edges & (PAD_START | PAD_BACK)) {
             world_->paused = true;
             selection_ = 0;
-            fingers_ = {};
+            blockHeldInput();
         }
     }
     fiveaday::Input input() {
@@ -639,7 +652,7 @@ class FiveADayCore final : public Core {
         candidate->lifetimeMinotaurs = std::max(candidate->lifetimeMinotaurs, records_.minotaurs);
         candidate->tilt = candidate->tilt && motionAvailable_;
         world_ = std::move(candidate);
-        screen_ = Screen::Playing;
+        setScreen(Screen::Playing);
         accumulator_ = accumulator;
         uiTicks_ = uiTicks;
         presentationSession_ = session;
@@ -667,8 +680,8 @@ class FiveADayCore final : public Core {
         host_ = &host;
         surface_ = surface;
         controllers_.clear();
-        menuDirections_ = 0;
-        menuButtons_ = {};
+        heldMenuInput_ = {};
+        blockedMenuInput_ = {};
         contacts_.clear();
         touchAwaitRelease_ = false;
         uiTicks_ = 0;
@@ -778,34 +791,33 @@ class FiveADayCore final : public Core {
             return;
         controllers_.capture(p, count);
         menuFocus_ = controllers_.connected() || host_->keyboardNavigationAvailable();
-        uint32_t edges = 0, directions = 0;
+        uint32_t edges = 0;
         const auto snapshot = controllers_.consume();
         for (size_t slot = 0; slot < snapshot.size(); ++slot) {
             const auto &pad = snapshot[slot];
-            const uint32_t held = pad.connected ? (pad.buttons | pad.pressed) : 0;
-            edges |= held & ~menuButtons_[slot];
-            menuButtons_[slot] = held;
+            uint32_t held = pad.connected ? pad.buttons : 0;
             const auto a = neon::input::movement(pad);
             if (a.y < -.5f)
-                directions |= PAD_UP;
+                held |= PAD_UP;
             if (a.y > .5f)
-                directions |= PAD_DOWN;
+                held |= PAD_DOWN;
             if (a.x < -.5f)
-                directions |= PAD_LEFT;
+                held |= PAD_LEFT;
             if (a.x > .5f)
-                directions |= PAD_RIGHT;
+                held |= PAD_RIGHT;
+            const uint32_t active = held | (pad.connected ? pad.pressed : 0);
+            auto &blocked = blockedMenuInput_[slot];
+            for (const auto group : {Confirm, Back, Directions})
+                if (!(active & group))
+                    blocked &= ~group;
+            edges |= active & ~heldMenuInput_[slot] & ~blocked;
+            heldMenuInput_[slot] = held;
         }
-        edges |= directions & ~menuDirections_;
-        menuDirections_ = directions;
         commands(edges);
     }
     void touch(const TouchEvent &e) override {
         if (startup_.touch(e))
             return;
-        if (suspended_ || !world_)
-            return;
-        const fiveaday::Vec2 p{double(e.x) / surface_.width - .5,
-                               double(e.y) / surface_.height - .5};
         const auto contact = std::find(contacts_.begin(), contacts_.end(), e.id);
         if (e.phase == TouchPhase::Up || e.phase == TouchPhase::Cancel) {
             if (contact != contacts_.end())
@@ -817,6 +829,10 @@ class FiveADayCore final : public Core {
                 touchAwaitRelease_ = false;
             return;
         }
+        if (suspended_ || !world_)
+            return;
+        const fiveaday::Vec2 p{double(e.x) / surface_.width - .5,
+                               double(e.y) / surface_.height - .5};
         if (e.phase == TouchPhase::Down) {
             if (contact != contacts_.end())
                 return;
@@ -875,8 +891,7 @@ class FiveADayCore final : public Core {
             if (std::abs(p.x) < .08 && std::abs(p.y + .35) < .08) {
                 world_->paused = true;
                 selection_ = 0;
-                fingers_ = {};
-                touchAwaitRelease_ = true;
+                blockHeldInput();
                 return;
             }
             for (auto &f : fingers_)
@@ -932,7 +947,7 @@ class FiveADayCore final : public Core {
     void pause(bool paused) override {
         suspended_ = paused;
         accumulator_ = 0;
-        fingers_ = {};
+        blockHeldInput();
         if (host_)
             host_->enableMotion(!paused && world_ && world_->tilt);
         if (paused)

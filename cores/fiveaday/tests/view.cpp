@@ -554,7 +554,11 @@ int main(int argc, char **argv) {
                 } else {
                     mino::PadState held;
                     held.connected = true;
-                    held.buttons = held.pressed = mino::PAD_A | mino::PAD_START;
+                    // Start is another confirm button. It must not bypass the
+                    // release requirement while the original confirm is held.
+                    held.buttons = held.pressed = mino::PAD_A;
+                    if (n > 0)
+                        held.buttons = held.pressed = mino::PAD_A | mino::PAD_START;
                     core->pads(&held, 1);
                 }
                 display.beginFrame();
@@ -571,6 +575,33 @@ int main(int argc, char **argv) {
             check(host.quit, "Held start did not skip selector");
             core->shutdown();
         }
+        host.quit = false;
+        check(core->init(host, display.surface()), "Held gameplay touch entering a menu");
+        finishStartup(*core, display);
+        press(mino::PAD_A);
+        press(mino::PAD_A);
+        for (int n = 0; n < 12; ++n) {
+            display.beginFrame();
+            core->frame(1. / 60);
+        }
+        const auto pauseSurface = display.surface();
+        core->touch(
+            {mino::TouchPhase::Down, 73, pauseSurface.width * .25f, pauseSurface.height * .5f});
+        press(mino::PAD_START);
+        core->touch(
+            {mino::TouchPhase::Down, 74, pauseSurface.width * .5f, pauseSurface.height * .535f});
+        press(mino::PAD_B);
+        check(!host.quit, "A held gameplay gesture cannot select Title in the pause menu");
+        core->touch({mino::TouchPhase::Cancel, 73, 0, 0});
+        core->touch({mino::TouchPhase::Up, 74, 0, 0});
+        press(mino::PAD_START);
+        core->touch(
+            {mino::TouchPhase::Down, 75, pauseSurface.width * .5f, pauseSurface.height * .535f});
+        core->touch({mino::TouchPhase::Up, 75, 0, 0});
+        press(mino::PAD_B);
+        check(host.quit, "Fresh touch selects Title after all held contacts are released");
+        core->shutdown();
+
         host.quit = false;
         check(core->init(host, display.surface()), "Saved-day frontend");
         finishStartup(*core, display);

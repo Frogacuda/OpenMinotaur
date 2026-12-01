@@ -1,3 +1,7 @@
+# Version 1.0.2
+
+- Fixed held touch and controller input carrying into Five a Day menus, including day selection.
+
 # Version 1.0.1
 
 - Gridrunner responds to a held controller stick as soon as the next grid starts.
