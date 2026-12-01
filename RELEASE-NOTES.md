@@ -1,3 +1,7 @@
+# Version 1.0.3
+
+- Desktop fullscreen now chooses the closest supported resolution when the saved mode is unavailable. The resolution list follows the active display.
+
 # Version 1.0.2
 
 - Fixed held touch and controller input carrying into Five a Day menus, including day selection.

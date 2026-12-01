@@ -44,6 +44,44 @@ int main(int, char **) {
         CHECK(gameInputSettings(app).deadzone == .20f && !gameInputSettings(app).disableTouch);
 #else
         CHECK(app.settings.get("global", "window_mode", "") == "windowed");
+        SDL_DisplayMode small{}, near{}, fast{};
+        small.w = 1280;
+        small.h = 720;
+        near.w = fast.w = 1920;
+        near.h = fast.h = 1080;
+        near.refresh_rate = 60;
+        fast.refresh_rate = 120;
+        const SDL_DisplayMode *testModes[] = {&small, &near, &fast};
+        CHECK(closestFullscreenMode(testModes, 3, 1280, 720) == &small);
+        CHECK(closestFullscreenMode(testModes, 3, 2300, 1300) == &fast);
+        CHECK(!closestFullscreenMode(nullptr, 0, 1280, 720));
+
+        enumerateResolutions(app);
+        app.settings.set("global", "fullscreen_resolution", "20000 x 16000");
+        CHECK(fullscreenShortcut(app, key));
+        CHECK(SDL_GetWindowFlags(app.window) & SDL_WINDOW_FULLSCREEN);
+        CHECK(!(SDL_GetWindowFlags(app.window) & SDL_WINDOW_MINIMIZED));
+        const auto actualMode = app.settings.get("global", "window_mode", "");
+        const auto actualResolution = app.settings.get("global", "fullscreen_resolution", "");
+        if (actualMode == "exclusive") {
+            CHECK(std::find(app.resolutions.begin(), app.resolutions.end(), actualResolution) !=
+                  app.resolutions.end());
+            const auto *mode = SDL_GetWindowFullscreenMode(app.window);
+            CHECK(mode && resolutionName(*mode) == actualResolution);
+        } else {
+            CHECK(actualMode == "borderless" && actualResolution == "desktop");
+        }
+        app.settings.set("global", "window_mode", "exclusive");
+        app.settings.set("global", "fullscreen_resolution", "961 x 541");
+        applyWindow(app);
+        CHECK(SDL_GetWindowFlags(app.window) & SDL_WINDOW_FULLSCREEN);
+        CHECK(!(SDL_GetWindowFlags(app.window) & SDL_WINDOW_MINIMIZED));
+        const auto appliedResolution = app.settings.get("global", "fullscreen_resolution", "");
+        CHECK(appliedResolution == "desktop" ||
+              std::find(app.resolutions.begin(), app.resolutions.end(), appliedResolution) !=
+                  app.resolutions.end());
+        CHECK(fullscreenShortcut(app, key));
+        CHECK(!(SDL_GetWindowFlags(app.window) & SDL_WINDOW_FULLSCREEN));
 #endif
         CHECK(glGetError() == GL_NO_ERROR);
         app.display.shutdown();

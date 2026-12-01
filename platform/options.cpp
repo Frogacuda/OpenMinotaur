@@ -68,9 +68,13 @@ std::vector<Launcher::OptionRow> Launcher::optionRows() const {
             auto modes = resolutions_;
             modes.insert(modes.begin(), "desktop");
             auto res = get("fullscreen_resolution", "desktop");
-            rows.push_back({"Resolution", res == "desktop" ? "Desktop" : res,
+            const bool available = std::find(modes.begin(), modes.end(), res) != modes.end();
+            rows.push_back({"Resolution",
+                            res == "desktop"                    ? "Desktop"
+                            : mode == "exclusive" && !available ? "Closest available"
+                                                                : res,
                             "You know what this does, right?", "fullscreen_resolution", modes,
-                            mode != "borderless"});
+                            mode != "borderless" && (mode != "exclusive" || modes.size() > 1)});
         }
         auto orient =
             get("orientation", settings_->display("global").orientation == Orientation::Landscape

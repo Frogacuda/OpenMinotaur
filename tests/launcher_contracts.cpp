@@ -805,6 +805,19 @@ struct LauncherChecks {
                         row.values.end());
         }
         capture("options-borderless");
+        const auto savedResolution = settings.get("global", "fullscreen_resolution", "desktop");
+        settings.set("global", "window_mode", "exclusive");
+        settings.set("global", "fullscreen_resolution", "20000 x 16000");
+        l.configureOptions(settings, true, true, 1, {"1280 x 720", "1920 x 1080"});
+        const auto exclusiveRows = l.optionRows();
+        const auto resolution =
+            std::find_if(exclusiveRows.begin(), exclusiveRows.end(),
+                         [](const auto &r) { return r.key == "fullscreen_resolution"; });
+        REQUIRE(resolution != exclusiveRows.end() && resolution->enabled &&
+                resolution->value == "Closest available");
+        const std::vector<std::string> supported{"desktop", "1280 x 720", "1920 x 1080"};
+        REQUIRE(resolution->values == supported);
+        settings.set("global", "fullscreen_resolution", savedResolution);
         l.configureOptions(settings, false, true, 1, {});
         for (const auto &row : l.optionRows())
             REQUIRE(row.key != "window_mode" && row.key != "fullscreen_resolution");
