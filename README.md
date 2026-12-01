@@ -91,7 +91,7 @@ LiveWidgets for any developers who wish to use these features in their own proje
 
 Version 1.0 includes the nine Infostand
 guides and supports suspending an active run across app restarts.
-See the [release notes](RELEASE-NOTES.md) for changes in 1.0 and earlier versions.
+See the [release notes](RELEASE-NOTES.md) for changes in 1.0.1 and earlier versions.
 
 ## Build
 
@@ -116,6 +116,64 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL3_SOURCE_DIR=/path/
 cmake --build build
 ./build/minotaur
 ```
+
+### Automated release packages
+
+The **Release packages** workflow builds an Android ARM64 debug APK and desktop
+packages on pushes to `main` and `patch/**`. Desktop outputs include separate full
+collection and standalone archives for Windows x64, Linux x64, Apple silicon,
+and Intel Macs.
+
+For a patch release, update the version in `CMakeLists.txt` and
+`platform/build_info.h`, increment Android's `versionCode` and update its
+`versionName` in `android/app/build.gradle`, then add a matching
+`# Version X.Y.Z` section to `RELEASE-NOTES.md`. Push a matching tag such as
+`v1.0.1`. After all builds pass, GitHub creates a draft with the signed Android
+collection APK and standalone archive, desktop archives, and one SHA-256
+manifest. Review the draft before publishing it.
+
+The tag-only `android-release` environment holds the
+`OPENMINOTAUR_ANDROID_SIGNING` secret. It is the release signing settings JSON
+described below with `storeBase64` containing the base64-encoded keystore in place
+of `storeFile`. The workflow verifies each release APK against the project's
+published signing certificate.
+
+#### Local Linux and macOS packages
+
+The local packaging script builds the full iOX
+collection and a separate archive of all ten standalone executables, including
+Gridrunner Classic. It uses the pinned SDL3 source and embeds both SDL3 and the
+game assets. Each archive is accompanied by a SHA-256 checksum.
+
+- **Linux x86-64** release builds use Ubuntu 24.04. Extract
+  the `.tar.gz` and run `./minotaur` for the collection or run the game by its
+  executable name from the standalone archive. The games need a desktop with
+  OpenGL 3.3 support.
+- **macOS 13 or later** has separate Apple silicon (`arm64`) and Intel (`x64`)
+  ZIPs. Extract the archive and open the desired `.app` in Finder. Local builds
+  use ad-hoc signatures for testing. Distribution with standard
+  Gatekeeper approval requires Developer ID signing and Apple notarization.
+
+On the target platform, install Ninja and the compiler and Python requirements
+above. On macOS use Apple's Command Line Tools. On Ubuntu install the desktop
+development libraries and virtual display used by the packaging checks.
+
+```sh
+sudo apt-get install build-essential cmake ninja-build python3 libasound2-dev \
+  libpulse-dev libudev-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+  libxi-dev libxfixes-dev libxss-dev libwayland-dev libxkbcommon-dev \
+  libgl1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri xvfb xauth
+```
+
+Use an SDL 3.2.0 source checkout and run the following on each target host.
+The script tests the builds and writes the archives under
+`build-release-archives/`.
+
+```sh
+bash tools/package_desktop.sh /path/to/SDL
+```
+
+### Build dependencies and Android
 
 Python 3.10 or newer generates verified presentation byte includes and creates
 the deterministic game-resource archive for desktop executables. All native
