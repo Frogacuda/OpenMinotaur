@@ -1,4 +1,4 @@
-name: Desktop packages
+name: Release packages
 
 on:
   push:
@@ -28,8 +28,9 @@ jobs:
         run: |
           version="$(sed -n 's/^project(OpenMinotaur VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)"
           native_version="$(sed -n 's/^#define MINO_RELEASE_VERSION "\([^"]*\)".*/\1/p' platform/build_info.h)"
-          if [[ -z "$version" || "$version" != "$native_version" ]]; then
-            echo "CMake version ($version) must match the executable version ($native_version)." >&2
+          android_version="$(sed -n "s/^[[:space:]]*versionName .*getOrElse('\([^']*\)').*/\1/p" android/app/build.gradle)"
+          if [[ -z "$version" || "$version" != "$native_version" || "$version" != "$android_version" ]]; then
+            echo "CMake ($version), executable ($native_version), and Android ($android_version) versions must agree." >&2
             exit 1
           fi
           if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
@@ -89,9 +90,72 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  android:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: ${{ github.ref_type == 'tag' && 'android-release' || 'android-test' }}
+    env:
+      VERSION: ${{ needs.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: libsdl-org/SDL
+          ref: release-3.2.24
+          path: third_party/SDL3
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Android SDK components
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+      - name: Build Android test APK
+        if: github.ref_type != 'tag'
+        run: bash tools/package_android.sh "$VERSION" debug
+      - name: Sign Android release APKs
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          ANDROID_SIGNING: ${{ secrets.OPENMINOTAUR_ANDROID_SIGNING }}
+        run: |
+          signing_dir="$(mktemp -d "$RUNNER_TEMP/openminotaur-signing.XXXXXX")"
+          trap 'rm -rf -- "$signing_dir"' EXIT
+          export SIGNING_DIR="$signing_dir"
+          export OPENMINOTAUR_SIGNING_FILE="$signing_dir/settings.json"
+          umask 077
+          python - <<'PY'
+          import base64
+          import json
+          import os
+          from pathlib import Path
+
+          if not os.environ.get('ANDROID_SIGNING'):
+              raise SystemExit('Configure OPENMINOTAUR_ANDROID_SIGNING in the android-release environment.')
+          config = json.loads(os.environ['ANDROID_SIGNING'])
+          key_path = Path(os.environ['SIGNING_DIR']) / 'release.keystore'
+          key_path.write_bytes(base64.b64decode(config.pop('storeBase64'), validate=True))
+          config['storeFile'] = str(key_path)
+          Path(os.environ['OPENMINOTAUR_SIGNING_FILE']).write_text(json.dumps(config), encoding='utf-8')
+          PY
+          unset ANDROID_SIGNING
+          bash tools/package_android.sh "$VERSION" release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenMinotaur-android-arm64
+          path: build-release-archives/*
+          if-no-files-found: error
+          compression-level: 0
+
   draft:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [version, package]
+    needs: [version, package, android]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -111,15 +175,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          packages=("OpenMinotaur.$VERSION-full-arm64.apk"
+            "OpenMinotaur.$VERSION-individual-games-android.zip")
           for platform in windows-x64 linux-x64 macos-arm64 macos-x64; do
             extension=zip
             if [[ "$platform" == linux-* ]]; then extension=tar.gz; fi
             for edition in full individual-games; do
-              package="OpenMinotaur.$VERSION-$edition-$platform.$extension"
-              expected="$(sha256sum "$package")"
-              test "$(tr -d '\r' < "$package.sha256")" = "$expected"
-              echo "$expected"
+              packages+=("OpenMinotaur.$VERSION-$edition-$platform.$extension")
             done
+          done
+          for package in "${packages[@]}"; do
+            expected="$(sha256sum "$package")"
+            test "$(tr -d '\r' < "$package.sha256")" = "$expected"
+            echo "$expected"
           done | LC_ALL=C sort -k2 > "OpenMinotaur.$VERSION-SHA256SUMS.txt"
       - name: Create or update the draft release
         shell: bash
@@ -134,7 +202,8 @@ jobs:
             in_release { print }
           ' RELEASE-NOTES.md > "$notes"
           test -s "$notes"
-          assets=(assets-to-release/*.zip assets-to-release/*.tar.gz "assets-to-release/OpenMinotaur.$VERSION-SHA256SUMS.txt")
+          assets=(assets-to-release/*.apk assets-to-release/*.zip assets-to-release/*.tar.gz
+            "assets-to-release/OpenMinotaur.$VERSION-SHA256SUMS.txt")
           if release="$(gh release view "$GITHUB_REF_NAME" --json isDraft,assets)"; then
             if [[ "$(jq -r .isDraft <<< "$release")" != true ]]; then
               echo "Release $GITHUB_REF_NAME is already published." >&2

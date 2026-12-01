@@ -117,18 +117,26 @@ cmake --build build
 ./build/minotaur
 ```
 
-### Desktop release packages
+### Automated release packages
 
-GitHub Actions builds desktop packages on pushes to `main` and `patch/**`.
-The **Desktop packages** workflow uploads separate full collection and standalone
-archives for Windows x64, Linux x64, Apple silicon, and Intel Macs.
+The **Release packages** workflow builds an Android ARM64 debug APK and desktop
+packages on pushes to `main` and `patch/**`. Desktop outputs include separate full
+collection and standalone archives for Windows x64, Linux x64, Apple silicon,
+and Intel Macs.
 
 For a patch release, update the version in `CMakeLists.txt` and
-`platform/build_info.h` and add a matching `# Version X.Y.Z` section to
-`RELEASE-NOTES.md`. Push a matching tag such as `v1.0.1`. Once all four builds
-pass, the workflow creates a draft GitHub release and attaches the archives and
-their combined SHA-256 manifest. Review the draft before publishing it.
-Signed Android packages use the separate release signing procedure below.
+`platform/build_info.h`, increment Android's `versionCode` and update its
+`versionName` in `android/app/build.gradle`, then add a matching
+`# Version X.Y.Z` section to `RELEASE-NOTES.md`. Push a matching tag such as
+`v1.0.1`. After all builds pass, GitHub creates a draft with the signed Android
+collection APK and standalone archive, desktop archives, and one SHA-256
+manifest. Review the draft before publishing it.
+
+The tag-only `android-release` environment holds the
+`OPENMINOTAUR_ANDROID_SIGNING` secret. It is the release signing settings JSON
+described below with `storeBase64` containing the base64-encoded keystore in place
+of `storeFile`. The workflow verifies each release APK against the project's
+published signing certificate.
 
 #### Local Linux and macOS packages
 
