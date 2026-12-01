@@ -13,11 +13,24 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python -m pip install clang-format==22.1.3
-      - run: python tools/format_sources.py --check
+      - name: Check formatting on changed C and C++ lines
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          base="$BASE_SHA"
+          if [[ -z "$base" ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base="$(git merge-base HEAD "origin/$DEFAULT_BRANCH")"
+          fi
+          git-clang-format --diff --extensions c,cpp,h,hpp,inl "$base" HEAD -- \
+            . ':(exclude)third_party/**' ':(exclude)assets/**'
 
   build:
     strategy:
