@@ -361,7 +361,12 @@ bool createContext(App &app, bool preferES) {
             app.glES = es;
         return app.gl != nullptr;
     };
-    if (attempt(preferES) || attempt(!preferES)) {
+    bool created = attempt(preferES);
+#ifndef SDL_PLATFORM_IOS
+    if (!created)
+        created = attempt(!preferES);
+#endif
+    if (created) {
         SDL_GL_MakeCurrent(app.window, app.gl);
         if (!gladLoadGL(reinterpret_cast<GLADloadfunc>(SDL_GL_GetProcAddress))) {
             SDL_Log("failed to load GL functions");
@@ -518,7 +523,7 @@ void applyWindow(App &app) {
 #ifdef MINO_STANDALONE_GAME
 DisplaySettings standaloneDisplaySettings() {
     DisplaySettings defaults;
-#ifdef SDL_PLATFORM_ANDROID
+#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
     defaults.orientation = Orientation::BestFit;
 #else
     defaults.orientation = Orientation::Landscape;
@@ -884,8 +889,7 @@ bool SDLCALL lifecycleWatch(void *userdata, SDL_Event *event) {
     // queued resize events can touch names from the discarded namespace.
     if (event->type == SDL_EVENT_RENDER_DEVICE_RESET)
         app.graphicsDirty = true;
-    // SDL emits this on the rendering thread before detaching Android's EGL
-    // context. Polling the queued event happens too late for GPU readback.
+    // Checkpoint on SDL's lifecycle callback before the platform suspends graphics.
     if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND && app.core &&
         SDL_GL_GetCurrentContext() == app.gl && !app.graphicsCheckpointed) {
         setPaused(app, true);
@@ -893,6 +897,9 @@ bool SDLCALL lifecycleWatch(void *userdata, SDL_Event *event) {
         app.neonTimer.reset();
 #endif
         const bool captured = neon::render::NeonDevice::checkpointAllGraphics();
+#ifdef SDL_PLATFORM_IOS
+        glFinish();
+#endif
         app.graphicsCheckpointed = true;
         if (!captured)
             SDL_Log("Graphics checkpoint could not capture every texture");
@@ -1245,7 +1252,9 @@ bool saveScreenshot(App &app, const char *path) {
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(app.window, &w, &h);
     std::vector<uint8_t> px(size_t(w) * h * 4);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, windowFramebuffer(app.window));
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+        return false;
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
     // The window ignores alpha; the PNG must too (else viewers show the
@@ -1284,7 +1293,7 @@ int main(int argc, char **argv) {
 #ifdef MINO_COLLECTION_TITLE
     std::vector<std::pair<int, int>> injectView;
 #endif
-#ifdef SDL_PLATFORM_ANDROID
+#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
     preferES = true;
 #endif
     for (int i = 1; i < argc; i++) {
@@ -1394,6 +1403,9 @@ int main(int argc, char **argv) {
     if (!app.host.achievements.load(app.host.achievementPath))
         SDL_Log("Achievement file unreadable or unsupported; preserving it without overwrite.");
 #ifndef MINO_STANDALONE_GAME
+#ifdef SDL_PLATFORM_IOS
+    app.settings.useNativeOrientationDefault(true);
+#endif
 #ifdef SDL_PLATFORM_ANDROID
     {
         auto *env = static_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
@@ -1473,7 +1485,7 @@ int main(int argc, char **argv) {
 
     SDL_WindowFlags flags =
         SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-#ifdef SDL_PLATFORM_ANDROID
+#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
     flags |= SDL_WINDOW_FULLSCREEN;
 #endif
     app.window = SDL_CreateWindow(app.core->info().title, winW, winH, flags);

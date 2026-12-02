@@ -12,7 +12,12 @@
 #include <functional>
 #include <string>
 
+struct SDL_Window;
+
 namespace mino {
+
+// UIKit supplies a drawable framebuffer instead of framebuffer zero.
+unsigned windowFramebuffer(SDL_Window *window);
 
 class Display {
   public:
@@ -52,7 +57,9 @@ class Display {
     // Bind the surface FBO and its viewport, ready for the core to draw.
     void beginFrame();
     // Draw the surface into the window's default framebuffer.
-    void present(unsigned framebuffer = 0);
+    void present();
+    // Draw the surface into an explicitly supplied framebuffer.
+    void present(unsigned framebuffer);
     bool liveBackgroundRequested() const {
         return backdropMode_ == Backdrop::Neon && (view_.w < winW_ || view_.h < winH_);
     }

@@ -124,6 +124,33 @@ packages on pushes to `main` and `patch/**`. Desktop outputs include separate fu
 collection and standalone archives for Windows x64, Linux x64 and ARM64, and
 Apple silicon and Intel Macs.
 
+### iOS preview
+
+The collection targets iOS and iPadOS 16 or newer and uses SDL's UIKit OpenGL ES 3
+context. The **iOS preview builds** workflow builds an unsigned ARM64 device bundle
+and an Apple silicon Simulator bundle. It runs the launcher and Five a Day in
+an iPhone Simulator and saves screenshots with the Simulator artifact.
+
+On an Apple silicon Mac with Xcode, CMake and Python 3, build the Simulator app with
+the same SDL release as Android.
+
+```sh
+git clone --depth 1 --branch release-3.2.24 https://github.com/libsdl-org/SDL.git _deps/SDL
+cmake -S . -B build-ios-sim -G Xcode \
+  -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator \
+  -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
+  -DSDL3_SOURCE_DIR="$PWD/_deps/SDL" -DSDL_STATIC=ON -DSDL_SHARED=OFF \
+  -DBUILD_TESTING=OFF
+cmake --build build-ios-sim --config Release --target minotaur
+```
+
+For a connected iPhone or iPad, configure a separate build directory with
+`-DCMAKE_OSX_SYSROOT=iphoneos`. Set `-DMINO_IOS_BUNDLE_ID` to an identifier your
+Apple team can sign, then open the generated Xcode project and select your team
+and device to run `minotaur`.
+
+### Patch releases
+
 For a patch release, update the version in `CMakeLists.txt` and
 `platform/build_info.h`, increment Android's `versionCode` and update its
 `versionName` in `android/app/build.gradle`, then add a matching

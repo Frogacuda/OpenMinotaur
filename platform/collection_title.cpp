@@ -44,7 +44,7 @@ class LauncherFlight {
         const float p = progress;
         const float approach = p * p * p * (10 + p * (-15 + 6 * p));
         const float scale = .014f + .986f * approach;
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, windowFramebuffer(SDL_GL_GetCurrentWindow()));
         glViewport(0, 0, width, height);
         glDisable(GL_SCISSOR_TEST);
         glDisable(GL_DEPTH_TEST);

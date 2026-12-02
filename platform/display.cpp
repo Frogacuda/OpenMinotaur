@@ -8,6 +8,15 @@
 
 namespace mino {
 
+unsigned windowFramebuffer(SDL_Window *window) {
+#ifdef SDL_PLATFORM_IOS
+    if (window)
+        return static_cast<unsigned>(SDL_GetNumberProperty(
+            SDL_GetWindowProperties(window), SDL_PROP_WINDOW_UIKIT_OPENGL_FRAMEBUFFER_NUMBER, 0));
+#endif
+    return 0;
+}
+
 // ----------------------------------------------------------- shaders ------
 // Written once in GLSL ES 1.00 style and passed through adaptShader(), the
 // same path the original engine shaders take.
@@ -385,6 +394,10 @@ void Display::beginFrame() {
     glBindVertexArray(vao_);
 }
 
+void Display::present() {
+    present(windowFramebuffer(SDL_GL_GetCurrentWindow()));
+}
+
 void Display::present(unsigned framebuffer) {
     const bool hasBezelArea = view_.w < winW_ || view_.h < winH_;
     const bool deferredClear = hasBezelArea && backdropMode_ == Backdrop::Neon && backgroundPass_;
@@ -487,7 +500,8 @@ void Display::present(unsigned framebuffer) {
     int textureW = surface_.width, textureH = surface_.height;
 #ifndef MINO_NO_PRESENTATION_FILTERS
     if (isCRT(screenMode_)) {
-        if (directCRT_ && framebuffer == 0 && screenMode_ == ScreenMode::CRT) {
+        if (directCRT_ && screenMode_ == ScreenMode::CRT &&
+            framebuffer == windowFramebuffer(SDL_GL_GetCurrentWindow())) {
             const RoyalePipeline::Output destination{
                 framebuffer, view_.x, winH_ - (view_.y + view_.h),
                 view_.w,     view_.h, tube_.clockwise};

@@ -159,7 +159,7 @@ bool LauncherTransition::play(Display &target, SDL_Window *window, bool &quit,
         source_.beginFrame();
         launcher_->frame(0);
         source_.present();
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, windowFramebuffer(window));
         glViewport(0, 0, width_, height_);
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_SCISSOR_TEST);

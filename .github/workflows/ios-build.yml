@@ -1,0 +1,97 @@
+name: iOS preview builds
+
+on:
+  push:
+    branches: [main, 'ios/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [iphoneos, iphonesimulator]
+    env:
+      SDK: ${{ matrix.sdk }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: libsdl-org/SDL
+          ref: release-3.2.24
+          path: _deps/SDL
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and verify the iOS app bundle
+        run: |
+          set -euo pipefail
+          cmake -S . -B build-ios -G Xcode \
+            -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$SDK" \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
+            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO \
+            -DSDL3_SOURCE_DIR="$PWD/_deps/SDL" -DSDL_STATIC=ON -DSDL_SHARED=OFF \
+            -DBUILD_TESTING=OFF
+          cmake --build build-ios --config Release --target minotaur --parallel 3
+          app="$PWD/build-ios/Release-$SDK/minotaur.app"
+          test "$(lipo -archs "$app/minotaur")" = arm64
+          build_info="$(xcrun vtool -show-build "$app/minotaur")"
+          platform=IOS
+          if [[ "$SDK" == iphonesimulator ]]; then platform=IOSSIMULATOR; fi
+          test "$(awk '$1 == "platform" {print $2}' <<< "$build_info")" = "$platform"
+          plutil -lint "$app/Info.plist"
+          echo "APP_PATH=$app" >> "$GITHUB_ENV"
+      - name: Render the launcher and Five a Day in iPhone Simulator
+        if: matrix.sdk == 'iphonesimulator'
+        run: |
+          set -euo pipefail
+          device="$(xcrun simctl list devices available --json | python -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          ios = [key for key in runtimes if ".iOS-" in key]
+          ios.sort(key=lambda key: tuple(map(int, key.split(".iOS-")[-1].split("-"))), reverse=True)
+          print(next(dev["udid"] for key in ios for dev in runtimes[key] if dev["name"].startswith("iPhone")))
+          ')"
+          xcrun simctl bootstatus "$device" -b
+          codesign --force --sign - "$APP_PATH"
+          xcrun simctl install "$device" "$APP_PATH"
+          app_id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP_PATH/Info.plist")"
+          data="$(xcrun simctl get_app_container "$device" "$app_id" data)"
+          mkdir -p smoke "$data/Documents"
+          for game in launcher fiveaday; do
+            screenshot="$data/Documents/$game.png"
+            xcrun simctl launch --terminate-running-process "$device" "$app_id" \
+              --game "$game" --frames 30 --data-dir "$data/Library/OpenMinotaur" --screenshot "$screenshot"
+            for attempt in {1..60}; do
+              if [[ -s "$screenshot" ]] && sips -g pixelWidth -g pixelHeight "$screenshot"; then break; fi
+              sleep 1
+            done
+            if [[ ! -s "$screenshot" ]] || ! sips -g pixelWidth -g pixelHeight "$screenshot"; then
+              xcrun simctl spawn "$device" log show --last 2m --predicate 'process == "minotaur"' || true
+              exit 1
+            fi
+            cp "$screenshot" "smoke/$game.png"
+          done
+      - name: Archive the preview bundle
+        run: ditto -c -k --keepParent "$APP_PATH" "OpenMinotaur-$SDK-arm64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenMinotaur-${{ matrix.sdk }}-arm64
+          path: |
+            OpenMinotaur-${{ matrix.sdk }}-arm64.zip
+            smoke/*.png
+          if-no-files-found: error
+          compression-level: 0

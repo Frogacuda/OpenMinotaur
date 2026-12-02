@@ -215,6 +215,18 @@ if(ANDROID)
     # SDL's Android Java glue loads libmain.so
     add_library(main SHARED ${PLATFORM_SOURCES})
     set(APP_TARGET main)
+elseif(IOS)
+    set(MINO_IOS_BUNDLE_ID "org.minotaurport.collection" CACHE STRING "iOS bundle identifier")
+    add_executable(minotaur MACOSX_BUNDLE ${PLATFORM_SOURCES})
+    set_target_properties(minotaur PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/ios/Info.plist.in"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "${MINO_IOS_BUNDLE_ID}"
+        MACOSX_BUNDLE_BUNDLE_NAME "OpenMinotaur"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${MINO_IOS_BUNDLE_ID}"
+        XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
+    set(APP_TARGET minotaur)
 else()
     add_executable(minotaur ${PLATFORM_SOURCES})
     if(WIN32)
