@@ -3,9 +3,10 @@ set -euo pipefail
 
 case "$(uname -s):$(uname -m)" in
     Linux:x86_64) platform=linux-x64 ;;
+    Linux:aarch64|Linux:arm64) platform=linux-arm64 ;;
     Darwin:arm64) platform=macos-arm64 ;;
     Darwin:x86_64) platform=macos-x64 ;;
-    *) echo "Run this on x86-64 Linux or on an Apple silicon or Intel Mac." >&2; exit 1 ;;
+    *) echo "Run this on x86-64 or ARM64 Linux, or on an Apple silicon or Intel Mac." >&2; exit 1 ;;
 esac
 
 source="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
