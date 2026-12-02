@@ -121,8 +121,8 @@ cmake --build build
 
 The **Release packages** workflow builds an Android ARM64 debug APK and desktop
 packages on pushes to `main` and `patch/**`. Desktop outputs include separate full
-collection and standalone archives for Windows x64, Linux x64, Apple silicon,
-and Intel Macs.
+collection and standalone archives for Windows x64, Linux x64 and ARM64, and
+Apple silicon and Intel Macs.
 
 For a patch release, update the version in `CMakeLists.txt` and
 `platform/build_info.h`, increment Android's `versionCode` and update its
@@ -145,7 +145,7 @@ collection and a separate archive of all ten standalone executables, including
 Gridrunner Classic. It uses the pinned SDL3 source and embeds both SDL3 and the
 game assets. Each archive is accompanied by a SHA-256 checksum.
 
-- **Linux x86-64** release builds use Ubuntu 24.04. Extract
+- **Linux x86-64 and ARM64** release builds use Ubuntu 24.04. Extract
   the `.tar.gz` and run `./minotaur` for the collection or run the game by its
   executable name from the standalone archive. The games need a desktop with
   OpenGL 3.3 support.
