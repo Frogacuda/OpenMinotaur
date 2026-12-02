@@ -305,13 +305,19 @@ if(NOT ANDROID)
             --embed "${ASSET_EMBED}" --format "${ASSET_FORMAT}"
         DEPENDS ${GAME_ASSET_FILES} assets/GAME-ASSETS.json tools/bundle_game_assets.py
         VERBATIM)
-    target_sources(${APP_TARGET} PRIVATE "${ASSET_EMBED}")
-    target_sources(mino_launcher_checks PRIVATE "${ASSET_EMBED}")
-    if(TARGET mino_app_resume_checks)
-        target_sources(mino_app_resume_checks PRIVATE "${ASSET_EMBED}")
-    endif()
-    add_executable(mino_bundled_asset_checks EXCLUDE_FROM_ALL tests/bundled_assets.cpp "${ASSET_EMBED}")
+    add_executable(mino_bundled_asset_checks EXCLUDE_FROM_ALL tests/bundled_assets.cpp)
     target_link_libraries(mino_bundled_asset_checks PRIVATE mino_game_assets)
+    if(APPLE)
+        # Xcode requires a single owner for generated sources shared by targets.
+        target_sources(mino_game_assets PRIVATE "${ASSET_EMBED}")
+    else()
+        target_sources(${APP_TARGET} PRIVATE "${ASSET_EMBED}")
+        target_sources(mino_launcher_checks PRIVATE "${ASSET_EMBED}")
+        target_sources(mino_bundled_asset_checks PRIVATE "${ASSET_EMBED}")
+        if(TARGET mino_app_resume_checks)
+            target_sources(mino_app_resume_checks PRIVATE "${ASSET_EMBED}")
+        endif()
+    endif()
 endif()
 
 
