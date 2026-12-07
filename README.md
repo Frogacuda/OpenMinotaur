@@ -165,7 +165,7 @@ sudo apt-get install build-essential cmake ninja-build python3 libasound2-dev \
   libgl1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri xvfb xauth
 ```
 
-Use an SDL 3.2.0 source checkout and run the following on each target host.
+Use an SDL 3.2.24 source checkout and run the following on each target host.
 The script tests the builds and writes the archives under
 `build-release-archives/`.
 
