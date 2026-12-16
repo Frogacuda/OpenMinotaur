@@ -1,4 +1,4 @@
-# Unreleased
+# Version 1.0.4
 
 - Choose RESUME in the in-game iOX menu. Android Back opens the menu during play and closes it on a second press.
 - Infostand has inset Back and Shelf buttons. Press Up while reading to select Shelf and Down to return to the page.
