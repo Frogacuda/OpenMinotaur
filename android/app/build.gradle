@@ -80,8 +80,8 @@ android {
             appIcon: standaloneGame ? '@drawable/standalone_icon' : '@drawable/ic_launcher']
         minSdk 24
         targetSdk 35
-        versionCode providers.gradleProperty('appVersionCode').getOrElse('218').toInteger()
-        versionName providers.gradleProperty('appVersionName').getOrElse('1.0.1')
+        versionCode providers.gradleProperty('appVersionCode').getOrElse('220').toInteger()
+        versionName providers.gradleProperty('appVersionName').getOrElse('1.0.3')
         externalNativeBuild {
             cmake {
                 arguments "-DANDROID_STL=c++_static", "-DMINO_STANDALONE_GAME=${standaloneGame}",
@@ -110,10 +110,15 @@ android {
     }
 
     sourceSets {
+        if (!standaloneGame) {
+            debug.manifest.srcFile 'src/collection/AndroidManifest.xml'
+            release.manifest.srcFile 'src/collection/AndroidManifest.xml'
+        }
         main {
             java.srcDirs += "${sdlDir}/android-project/app/src/main/java"
             assets.srcDirs = ["$buildDir/generated/game-assets", "$buildDir/generated/license-notices"]
             res.srcDirs = standaloneGame ? ["$buildDir/generated/standalone-res"] : ['src/main/res']
+            res.srcDir 'src/shared/res'
         }
     }
 

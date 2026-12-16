@@ -37,7 +37,8 @@ void Launcher::prepareAchievements() {
         for (const auto &award : iox::achievementNotes) {
             if (std::string(award.game) != kGameCatalog[size_t(noteGame_)].id)
                 continue;
-            std::istringstream words(std::string(award.name) + " - " + award.description);
+            std::istringstream words(std::string(award.name) + " (" + std::to_string(award.points) +
+                                     " pts) - " + award.description);
             std::string line, word;
             bool first = true;
             auto emit = [&]() {

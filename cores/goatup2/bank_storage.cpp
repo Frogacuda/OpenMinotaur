@@ -13,7 +13,8 @@ std::vector<int> records(const Bank &b) {
     }
     return values;
 }
-bool identity(const Bank &a, const Bank &b) {
+} // namespace
+bool BankStorage::sameCampaign(const Bank &a, const Bank &b) {
     if (a.gid != b.gid)
         return false;
     for (size_t i = 0; i < a.stages.size(); ++i) {
@@ -32,6 +33,7 @@ bool identity(const Bank &a, const Bank &b) {
     }
     return true;
 }
+namespace {
 void overlay(const Bank &from, Bank &to) {
     to.pur = from.pur;
     to.tim = from.tim;
@@ -129,7 +131,7 @@ bool loadEncoded(const std::filesystem::path &path, const Bank &expected, Bank &
     std::vector<uint8_t> bytes;
     if (!read(path, bytes, error) || !readBank(bytes, loaded, error))
         return false;
-    if (!identity(expected, loaded)) {
+    if (!BankStorage::sameCampaign(expected, loaded)) {
         error = "save belongs to different bank/level seeds";
         return false;
     }
@@ -158,7 +160,7 @@ bool BankStorage::encodeRecords(const std::vector<uint8_t> &source, const Bank &
         Bank original;
         if (!readBank(source, original, error))
             return false;
-        if (!identity(original, b)) {
+        if (!sameCampaign(original, b)) {
             error = "record/source identity mismatch";
             return false;
         }

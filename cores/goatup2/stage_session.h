@@ -22,6 +22,9 @@ class StageSession {
     Phase phase() const {
         return phase_;
     }
+    bool completedFromFirstLevel() const {
+        return phase_ == Phase::GameComplete && startingOrdinal_ == 0;
+    }
     int reportTicks() const {
         return reportTicks_;
     }

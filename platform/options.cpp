@@ -68,9 +68,13 @@ std::vector<Launcher::OptionRow> Launcher::optionRows() const {
             auto modes = resolutions_;
             modes.insert(modes.begin(), "desktop");
             auto res = get("fullscreen_resolution", "desktop");
-            rows.push_back({"Resolution", res == "desktop" ? "Desktop" : res,
+            const bool available = std::find(modes.begin(), modes.end(), res) != modes.end();
+            rows.push_back({"Resolution",
+                            res == "desktop"                    ? "Desktop"
+                            : mode == "exclusive" && !available ? "Closest available"
+                                                                : res,
                             "You know what this does, right?", "fullscreen_resolution", modes,
-                            mode != "borderless"});
+                            mode != "borderless" && (mode != "exclusive" || modes.size() > 1)});
         }
         auto orient =
             get("orientation", settings_->display("global").orientation == Orientation::Landscape
@@ -316,7 +320,7 @@ void Launcher::drawOptions() {
         text(label, r.cx(), r.y + (r.h - 16) * .5f + 1, 16, {.12f, .19f, .29f}, true, true);
         text(label, r.cx(), r.y + (r.h - 16) * .5f, 16, white, true, true);
     };
-    recessedButton(optionButton(iox::options::back), "Back", focus() == iox::options::back, true);
+    recessedButton(optionButton(iox::options::back), "Back", focused(iox::options::back), true);
 
     auto panel = [&](const MenuRect &r) {
         rect({r.x, r.y + 1, r.w, r.h}, {.91f, .93f, .94f}, {.91f, .93f, .94f}, true, false, 8);

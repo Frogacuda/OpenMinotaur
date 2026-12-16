@@ -7,6 +7,7 @@
 #include "stage_frontend.h"
 #include "loading_art.h"
 #include "bank_storage.h"
+#include "achievements.h"
 #include "editor_view.h"
 #ifdef MINO_PERSISTENT_SUSPEND
 #include "suspend_state.h"
@@ -140,6 +141,9 @@ class GoatStageCore final : public Core {
         std::vector<uint8_t> data;
         std::string error;
         storage_ = goatup2::BankStorage(std::filesystem::u8path(host.saveDir()));
+        clearPath_ = (std::filesystem::u8path(host.saveDir()) / "campaign-clears.txt").u8string();
+        if (!clears_.load(clearPath_))
+            host.log("Goat Up 2 campaign clear records could not be read");
         for (int i = 0; i < 4; ++i) {
             auto &bank = frontend_.banks[size_t(i)];
             if (!host.readAsset("DEFAULT_" + std::to_string(i), data) ||
@@ -149,12 +153,16 @@ class GoatStageCore final : public Core {
                 return false;
             }
             editorBankSource_[size_t(i)] = data;
+            const int bundledBestTime = bank.tim;
             if (!storage_.loadEdited(i, bank, editorBankSource_[size_t(i)], error))
                 host.log("GoatUp 2 edited bank %d ignored: %s", i, error.c_str());
             storage_.source(i, editorBankSource_[size_t(i)], bank);
             if (!storage_.load(i, bank, error))
                 host.log("GoatUp 2 save %d ignored: %s", i, error.c_str());
+            else if (editorBankSource_[size_t(i)] == data && bank.tim > 0 && bank.tim < bundledBestTime)
+                markCampaignCleared(i);
         }
+        checkCampaignAwards();
         if (!storage_.loadTouchMode(frontend_.touchMode, error, &frontend_.tiltEnabled))
             host.log("GoatUp 2 preferences ignored: %s", error.c_str());
         motionAvailable_ = host.enableMotion(true);
@@ -301,6 +309,8 @@ class GoatStageCore final : public Core {
         if (!host_ || !world_ || saving_)
             return;
         saving_ = true;
+        if (clears_.dirty() && !clears_.save(clearPath_))
+            host_->log("Goat Up 2 campaign clear records could not be saved");
         if (frontend_.page == UI::Page::Editor && editor_.mode != 4)
             commitEditor();
         std::string error;
@@ -400,6 +410,7 @@ class GoatStageCore final : public Core {
             return false;
         // Install the active UI fields while keeping the loaded banks and records in place.
         Access::applyFrontend(frontend_, front);
+        officialRun_ = isOriginalCampaign(frontend_.bank);
         session_ = std::move(session);
         presentation_ = std::move(presentation);
         controls_ = std::move(controls);
@@ -455,6 +466,40 @@ class GoatStageCore final : public Core {
     }
 
   private:
+    Achievements clears_;
+    std::string clearPath_;
+    bool officialRun_ = false;
+
+    bool isOriginalCampaign(int slot) const {
+        std::vector<uint8_t> bytes;
+        if (!host_->readAsset("DEFAULT_" + std::to_string(slot), bytes))
+            return false;
+        if (bytes == editorBankSource_[size_t(slot)])
+            return true;
+        goatup2::Bank original;
+        std::string error;
+        return goatup2::readBank(bytes, original, error) &&
+               goatup2::BankStorage::sameCampaign(original, frontend_.banks[size_t(slot)]);
+    }
+    void markCampaignCleared(int slot) {
+        for (int level = 0; level < goatup2::BankStageSlots; ++level)
+            clears_.unlock(std::to_string(slot), std::to_string(level));
+    }
+    void checkCampaignAwards() {
+        int complete = 0;
+        for (int slot = 0; slot < 4; ++slot) {
+            const auto bank = std::to_string(slot);
+            int level = 0;
+            while (level < goatup2::BankStageSlots && clears_.contains(bank, std::to_string(level)))
+                ++level;
+            if (level == goatup2::BankStageSlots) {
+                host_->unlockAchievement("original-" + bank);
+                ++complete;
+            }
+        }
+        if (complete == 4)
+            host_->unlockAchievement("original-4");
+    }
     void bankFileActions(int action) {
         std::string error;
         const int slot = action >= UI::BankSave0   ? action - UI::BankSave0
@@ -792,6 +837,7 @@ class GoatStageCore final : public Core {
         levelName_ = std::move(next.name);
         session_.setBank(frontend_.banks[size_t(frontend_.bank)]);
         session_.beginRun(*world_, index);
+        officialRun_ = isOriginalCampaign(frontend_.bank);
         enter(UI::Page::Playing);
         controls_.beginStage();
         presentation_.attach(*world_, stage.displayWidth, stage.displayHeight);
@@ -966,6 +1012,15 @@ class GoatStageCore final : public Core {
             if (!frontend_.paused) {
                 const auto phase = session_.phase();
                 session_.prepareOuterFrame(*world_, hud_, frame_, controls_.anyReportInput());
+                using Phase = goatup2::StageSession::Phase;
+                if (officialRun_ && phase == Phase::Playing &&
+                    (session_.phase() == Phase::BetweenLevels || session_.phase() == Phase::GameComplete)) {
+                    if (session_.completedFromFirstLevel())
+                        markCampaignCleared(frontend_.bank); // also covers older suspended runs
+                    else
+                        clears_.unlock(std::to_string(frontend_.bank), std::to_string(world_->stageIndex));
+                    checkCampaignAwards();
+                }
                 if (session_.phase() != phase)
                     save(); // original record/report boundary
             }

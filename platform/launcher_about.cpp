@@ -86,7 +86,7 @@ void Launcher::drawAboutChrome() {
     text(title, about.header.cx() - .3f, panel.y + 9.8f, 22, {1, 1, 1, .35f}, true, true);
     text(title, about.header.cx(), panel.y + 9, 22, {.96f, .97f, .99f}, true, true);
     const int backItem = guide ? aboutButtonCount() - 1 : iox::about::back;
-    recessedButton(about.back, "Shelf", focused(backItem), true);
+    recessedButton(about.back, "Shelf", focused(backItem) || (touching_ && pressedItem_ == backItem), true, true);
 }
 
 unsigned Launcher::aboutWood() {
@@ -241,7 +241,10 @@ void Launcher::drawRackHeader() {
          {.18f, .07f, .04f});
     text("Infostand", rack.header.cx(), rack.header.y + 12, 23, {1, .85f, .61f, .47f}, true, true);
     text("Infostand", rack.header.cx(), rack.header.y + 11, 23, {.20f, .07f, .035f}, true, true);
-    recessedButton(rack.backButton, readingIssue() ? "Shelf" : "Back", !readingIssue() && focused(AboutRackLayout::back), true, true);
+    const bool reader = readingIssue();
+    const bool selected = reader ? focused(0) || magazine_.tapped == 0
+                                 : focused(AboutRackLayout::back) || (touching_ && pressedItem_ == AboutRackLayout::back);
+    recessedButton(rack.backButton, reader ? "Shelf" : "Back", selected, true, true);
 }
 
 void Launcher::drawAbout() {
@@ -294,7 +297,11 @@ void Launcher::moveAbout(int dx, int dy) {
         return;
     }
     if (readingIssue()) {
-        if (dx) turnIssue(dx);
+        if (dy) focus() = dy < 0 ? 0 : -1;
+        if (dx) {
+            focus() = -1;
+            turnIssue(dx);
+        }
         return;
     }
     const bool guide = page() == Page::Guide;
@@ -326,10 +333,14 @@ void Launcher::activateAbout() {
             aboutScreen_.guideScroll = 0;
             magazine_ = {};
             magazine_.opening = 0;
-            open(Page::Guide);
+            open(Page::Guide, issuePageCount() > 0 ? -1 : 0);
         } else
             close();
     } else if (readingIssue()) {
+        if (focus() == 0) {
+            close();
+            return;
+        }
         const auto area = AboutRackLayout(layout_).shelves;
         toggleIssueZoom(area.cx(), area.cy());
     } else if (focus() == body) {

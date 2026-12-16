@@ -64,6 +64,7 @@ struct App;
 class HostImpl : public Host {
   public:
     App *app = nullptr;
+    bool androidKeyboard = false;
     bool injectMotion = false, injectedMotionEnabled = false;
     MotionState injectedMotion;
     std::string assetGameId, saveDirPath;
@@ -384,7 +385,7 @@ constexpr bool kDesktop = true;
 constexpr bool kDesktop = false;
 #endif
 bool HostImpl::keyboardNavigationAvailable() const {
-    return kDesktop && SDL_HasKeyboard();
+    return androidKeyboard || (kDesktop && SDL_HasKeyboard());
 }
 #ifndef MINO_STANDALONE_GAME
 void loadMappings(App &app) {
@@ -403,12 +404,38 @@ void refreshOptions(App &app) {
                                   app.input.connectedPads(), app.resolutions);
     app.launcher.setControllerPrompts(app.input.menuPrompts(app.mapping.active() ? app.mapping.player() : -1));
 }
+SDL_DisplayID windowDisplay(SDL_Window *window) {
+    const auto display = SDL_GetDisplayForWindow(window);
+    return display ? display : SDL_GetPrimaryDisplay();
+}
+std::string resolutionName(const SDL_DisplayMode &mode) {
+    return std::to_string(mode.w) + " x " + std::to_string(mode.h);
+}
+const SDL_DisplayMode *closestFullscreenMode(const SDL_DisplayMode *const *modes, int count,
+                                             int width, int height) {
+    const SDL_DisplayMode *best = nullptr;
+    double bestDistance = 0;
+    for (int i = 0; i < count; ++i) {
+        const auto *mode = modes[i];
+        // Compare both dimensions, including modes smaller than the request.
+        const double dx = double(mode->w) - width, dy = double(mode->h) - height;
+        const double distance = dx * dx + dy * dy;
+        if (!best || distance < bestDistance ||
+            (distance == bestDistance && mode->refresh_rate > best->refresh_rate)) {
+            best = mode;
+            bestDistance = distance;
+        }
+    }
+    return best;
+}
 void enumerateResolutions(App &app) {
     app.resolutions.clear();
+    if (!kDesktop)
+        return;
     int count = 0;
-    auto **modes = SDL_GetFullscreenDisplayModes(SDL_GetDisplayForWindow(app.window), &count);
+    auto **modes = SDL_GetFullscreenDisplayModes(windowDisplay(app.window), &count);
     for (int i = 0; i < count; ++i) {
-        auto name = std::to_string(modes[i]->w) + " x " + std::to_string(modes[i]->h);
+        auto name = resolutionName(*modes[i]);
         if (std::find(app.resolutions.begin(), app.resolutions.end(), name) ==
             app.resolutions.end())
             app.resolutions.push_back(name);
@@ -418,61 +445,73 @@ void enumerateResolutions(App &app) {
 void applyWindow(App &app) {
     if (!kDesktop)
         return;
-    const auto mode = app.settings.get("global", "window_mode", "windowed"),
-               resolution = app.settings.get("global", "fullscreen_resolution", "desktop");
-    auto key = mode + resolution;
-    if (key == app.appliedWindow)
+    const auto requestedMode = app.settings.get("global", "window_mode", "windowed"),
+               requestedResolution = app.settings.get("global", "fullscreen_resolution", "desktop");
+    if (requestedMode + requestedResolution == app.appliedWindow)
         return;
-    bool ok = true;
-    if (mode == "windowed") {
-        ok = SDL_SetWindowFullscreen(app.window, false);
-        int w = 0, h = 0;
-        if (resolution == "desktop") {
-            const auto *native = SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(app.window));
-            if (native) {
-                w = native->w;
-                h = native->h;
+    auto mode = requestedMode, resolution = requestedResolution;
+    const auto display = windowDisplay(app.window);
+    const bool hadFocus = (SDL_GetWindowFlags(app.window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+    const auto setFullscreen = [&](const SDL_DisplayMode *displayMode) {
+        return SDL_SetWindowFullscreenMode(app.window, displayMode) &&
+               SDL_SetWindowFullscreen(app.window, true) && SDL_SyncWindow(app.window) &&
+               (SDL_GetWindowFlags(app.window) & SDL_WINDOW_FULLSCREEN);
+    };
+    int width = 0, height = 0;
+    char trailing = 0;
+    if (SDL_sscanf(resolution.c_str(), "%d x %d %c", &width, &height, &trailing) != 2 ||
+        width <= 0 || height <= 0) {
+        width = height = 0;
+        if (resolution == "desktop" || mode == "exclusive")
+            if (const auto *desktop = SDL_GetDesktopDisplayMode(display)) {
+                width = desktop->w;
+                height = desktop->h;
             }
-        } else
-            SDL_sscanf(resolution.c_str(), "%d x %d", &w, &h);
-        if (ok && w > 0 && h > 0)
-            ok = SDL_SetWindowSize(app.window, w, h);
-    } else {
-        const SDL_DisplayMode *chosen = nullptr;
+    }
+    bool ok;
+    if (mode == "windowed") {
+        ok = SDL_SetWindowFullscreen(app.window, false) && SDL_SyncWindow(app.window);
+        if (ok && width > 0 && height > 0)
+            ok = SDL_SetWindowSize(app.window, width, height);
+    } else if (mode == "exclusive") {
         int count = 0;
-        auto **modes = SDL_GetFullscreenDisplayModes(SDL_GetDisplayForWindow(app.window), &count);
-        if (mode == "exclusive") {
-            int w = 0, h = 0;
-            if (resolution == "desktop") {
-                auto *desktop = SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(app.window));
-                if (desktop) {
-                    w = desktop->w;
-                    h = desktop->h;
-                }
-            } else
-                SDL_sscanf(resolution.c_str(), "%d x %d", &w, &h);
-            for (int i = 0; i < count; ++i)
-                if (modes[i]->w == w && modes[i]->h == h &&
-                    (!chosen || modes[i]->refresh_rate > chosen->refresh_rate))
-                    chosen = modes[i];
-            if (!chosen)
-                ok = false;
-        }
-        if (ok)
-            ok = SDL_SetWindowFullscreenMode(app.window, chosen) &&
-                 SDL_SetWindowFullscreen(app.window, true);
+        auto **modes = SDL_GetFullscreenDisplayModes(display, &count);
+        const auto *chosen = closestFullscreenMode(modes, modes ? count : 0, width, height);
+        ok = chosen && setFullscreen(chosen);
+        if (ok && resolution != "desktop")
+            resolution = resolutionName(*chosen);
         SDL_free(modes);
+        if (!ok) {
+            SDL_Log("Exclusive fullscreen unavailable; trying borderless.");
+            ok = setFullscreen(nullptr);
+            mode = "borderless";
+            resolution = "desktop";
+        }
+    } else {
+        ok = setFullscreen(nullptr);
     }
     if (!ok) {
+        SDL_Log("Display mode change failed: %s", SDL_GetError());
         SDL_SetWindowFullscreen(app.window, false);
-        app.settings.set("global", "window_mode", "windowed");
+        SDL_SetWindowFullscreenMode(app.window, nullptr);
+        SDL_SyncWindow(app.window);
+        mode = "windowed";
+        app.launcher.showMessage("Display mode unavailable",
+                                 "The display could not apply that mode. Switched to windowed.");
+    }
+    if (hadFocus) {
+        if ((SDL_GetWindowFlags(app.window) & SDL_WINDOW_MINIMIZED) &&
+            SDL_RestoreWindow(app.window))
+            SDL_SyncWindow(app.window);
+        if (!(SDL_GetWindowFlags(app.window) & SDL_WINDOW_INPUT_FOCUS))
+            SDL_RaiseWindow(app.window);
+    }
+    if (mode != requestedMode || resolution != requestedResolution) {
+        app.settings.set("global", "window_mode", mode);
+        app.settings.set("global", "fullscreen_resolution", resolution);
         app.settings.save();
-        app.launcher.showMessage(
-            "Display mode unavailable",
-            "The display could not apply that fullscreen mode. Windowed mode has been restored.");
-        app.appliedWindow = "windowed" + resolution;
-    } else
-        app.appliedWindow = key;
+    }
+    app.appliedWindow = mode + resolution;
 }
 
 #endif
@@ -732,18 +771,31 @@ void refreshNativeFormat(App &app) {
 #ifdef SDL_PLATFORM_WINDOWS
 void toggleFullscreen(App &app) {
     const bool fullscreen = (SDL_GetWindowFlags(app.window) & SDL_WINDOW_FULLSCREEN) != 0;
-    if (!fullscreen && !SDL_SetWindowFullscreenMode(app.window, nullptr))
-        return;
-    if (!SDL_SetWindowFullscreen(app.window, !fullscreen)) {
-        SDL_Log("Fullscreen toggle failed: %s", SDL_GetError());
-        return;
-    }
+    bool usedSavedResolution = false;
 #ifndef MINO_STANDALONE_GAME
-    const std::string mode = fullscreen ? "windowed" : "borderless";
-    app.settings.set("global", "window_mode", mode);
-    app.settings.save();
-    app.appliedWindow = mode + app.settings.get("global", "fullscreen_resolution", "desktop");
+    const auto resolution = app.settings.get("global", "fullscreen_resolution", "desktop");
+    if (!fullscreen && resolution != "desktop") {
+        app.settings.set("global", "window_mode", "exclusive");
+        app.appliedWindow.clear();
+        applyWindow(app);
+        app.settings.save();
+        usedSavedResolution = true;
+    }
 #endif
+    if (!usedSavedResolution) {
+        if (!fullscreen && !SDL_SetWindowFullscreenMode(app.window, nullptr))
+            return;
+        if (!SDL_SetWindowFullscreen(app.window, !fullscreen)) {
+            SDL_Log("Fullscreen toggle failed: %s", SDL_GetError());
+            return;
+        }
+#ifndef MINO_STANDALONE_GAME
+        const std::string mode = fullscreen ? "windowed" : "borderless";
+        app.settings.set("global", "window_mode", mode);
+        app.settings.save();
+        app.appliedWindow = mode + resolution;
+#endif
+    }
     SDL_SyncWindow(app.window);
     app.input.cancelTouches(app.core);
     app.gatePads = true;
@@ -1356,6 +1408,10 @@ int main(int argc, char **argv) {
                 portable = false;
             }
             app.settings.useNativeOrientationDefault(portable);
+            method = env->GetMethodID(cls, "hasDesktopKeyboard", "()Z");
+            app.host.androidKeyboard = method && env->CallBooleanMethod(activity, method) == JNI_TRUE;
+            if (env->ExceptionCheck())
+                env->ExceptionClear();
             env->DeleteLocalRef(cls);
             env->DeleteLocalRef(activity);
         }
@@ -1485,6 +1541,10 @@ int main(int argc, char **argv) {
         startShellAudio(app, ShellAudio::Scene::Launcher);
 #endif
     Uint64 last = SDL_GetTicksNS();
+#if defined(SDL_PLATFORM_ANDROID) && defined(MINO_COLLECTION_TITLE)
+    uint32_t previousKeys = 0;
+    bool keyboardPlaying = false;
+#endif
     SDL_AddEventWatch(lifecycleWatch, &app);
     int frameCount = 0;
 #if defined(SDL_PLATFORM_ANDROID) && defined(MINO_LIVE_BEZELS)
@@ -1555,6 +1615,18 @@ int main(int argc, char **argv) {
             case SDL_EVENT_QUIT:
                 app.quit = true;
                 break;
+#ifndef MINO_STANDALONE_GAME
+            case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+            case SDL_EVENT_DISPLAY_ADDED:
+            case SDL_EVENT_DISPLAY_REMOVED:
+            case SDL_EVENT_DISPLAY_DESKTOP_MODE_CHANGED:
+                if (kDesktop) {
+                    enumerateResolutions(app);
+                    app.appliedWindow.clear();
+                    refreshOptions(app);
+                }
+                break;
+#endif
             case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
             case SDL_EVENT_WINDOW_RESIZED:
                 if (!app.paused && SDL_GL_GetCurrentContext())
@@ -1563,8 +1635,11 @@ int main(int argc, char **argv) {
                     app.graphicsDirty = true;
                 break;
             case SDL_EVENT_WILL_ENTER_BACKGROUND:
-            case SDL_EVENT_WINDOW_MINIMIZED:
                 setPaused(app, true);
+                break;
+            case SDL_EVENT_WINDOW_MINIMIZED:
+                if (SDL_GetWindowFlags(app.window) & SDL_WINDOW_MINIMIZED)
+                    setPaused(app, true);
                 break;
             case SDL_EVENT_DID_ENTER_FOREGROUND:
             case SDL_EVENT_WINDOW_RESTORED:
@@ -1580,6 +1655,12 @@ int main(int argc, char **argv) {
                 }
                 break;
             case SDL_EVENT_KEY_DOWN:
+#if defined(SDL_PLATFORM_ANDROID) && defined(MINO_COLLECTION_TITLE)
+                if (e.key.scancode >= SDL_SCANCODE_A && e.key.scancode <= SDL_SCANCODE_Z)
+                    app.host.androidKeyboard = true;
+                if (e.key.scancode == SDL_SCANCODE_SELECT)
+                    e.key.key = SDLK_RETURN; // Android TV D-pad centre
+#endif
 #ifdef MINO_COLLECTION_TITLE
                 if (!app.paused && !app.returnRequested && !e.key.repeat && e.key.key == SDLK_F1 &&
                     app.core != &app.launcher && app.gameId != "title") {
@@ -1627,6 +1708,13 @@ int main(int argc, char **argv) {
                         app.gameMenu.move(key == SDLK_UP ? -1 : 1);
                     break;
                 }
+#ifdef SDL_PLATFORM_ANDROID
+                if (e.key.key == SDLK_AC_BACK && app.core != &app.launcher && app.gameId != "title") {
+                    if (!e.key.repeat)
+                        toggleGameMenu(app);
+                    break;
+                }
+#endif
 #endif
                 if (e.key.key == SDLK_ESCAPE || e.key.key == SDLK_AC_BACK) {
                     if (!e.key.repeat && !app.core->back())
@@ -1653,6 +1741,10 @@ int main(int argc, char **argv) {
                 break;
             default:
 #ifdef MINO_COLLECTION_TITLE
+#ifdef SDL_PLATFORM_ANDROID
+                if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_FINGER_DOWN)
+                    keyboardPlaying = false;
+#endif
                 if (!app.paused && !app.returnRequested && inGameMenu(app)) {
                     if (inGameOptions(app)) {
                         app.input.handleEvent(e, app.window, app.gameOptionsDisplay, &app.launcher);
@@ -1746,6 +1838,44 @@ int main(int argc, char **argv) {
                                     std::abs(p.rx) > 0.25f || std::abs(p.ry) > 0.25f ||
                                     p.lt > 0.25f || p.rt > 0.25f);
         }
+#if defined(SDL_PLATFORM_ANDROID) && defined(MINO_COLLECTION_TITLE)
+        // Keep launcher and iOX keyboard events separate from game controls.
+        // Only take over after a gameplay key, and never displace a physical pad.
+        if (app.core != &app.launcher && app.gameId != "title" && !inGameMenu(app) &&
+            !app.input.connectedPads() && injectPads.empty()) {
+            const bool *keys = SDL_GetKeyboardState(nullptr);
+            PadState p{};
+            p.lx = (keys[SDL_SCANCODE_D] || keys[SDL_SCANCODE_RIGHT]) -
+                   (keys[SDL_SCANCODE_A] || keys[SDL_SCANCODE_LEFT]);
+            p.ly = (keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN]) -
+                   (keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP]);
+            p.rx = keys[SDL_SCANCODE_L] - keys[SDL_SCANCODE_J];
+            p.ry = keys[SDL_SCANCODE_K] - keys[SDL_SCANCODE_I];
+            p.lt = keys[SDL_SCANCODE_Q];
+            p.rt = keys[SDL_SCANCODE_E];
+            if (keys[SDL_SCANCODE_SPACE] || keys[SDL_SCANCODE_RETURN] ||
+                keys[SDL_SCANCODE_SELECT] || keys[SDL_SCANCODE_Z])
+                p.buttons |= PAD_SOUTH;
+            if (keys[SDL_SCANCODE_X]) p.buttons |= PAD_EAST;
+            if (keys[SDL_SCANCODE_C]) p.buttons |= PAD_WEST;
+            if (keys[SDL_SCANCODE_V]) p.buttons |= PAD_NORTH;
+            if (keys[SDL_SCANCODE_P]) p.buttons |= PAD_START;
+            if (keys[SDL_SCANCODE_R]) p.buttons |= PAD_LB;
+            if (keys[SDL_SCANCODE_T]) p.buttons |= PAD_RB;
+            p.pressed = p.buttons & ~previousKeys;
+            p.released = previousKeys & ~p.buttons;
+            previousKeys = p.buttons;
+            held = p.buttons || p.lx || p.ly || p.rx || p.ry || p.lt || p.rt;
+            keyboardPlaying |= held;
+            if (keyboardPlaying) {
+                p.connected = neutral[0].connected = true;
+                nativePads[0] = inputSettings.rotateControls ? app.display.nativePad(p) : p;
+            }
+        } else {
+            previousKeys = 0;
+            keyboardPlaying = false;
+        }
+#endif
         if (!injectPads.empty()) {
             // Explicit test mode replaces physical pads for reproducibility;
             // dispatch still crosses the normal Core::pads direct-input API.

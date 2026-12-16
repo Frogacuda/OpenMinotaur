@@ -242,10 +242,15 @@ modules receive input, so games work in their own coordinate systems.
 CRT 1 uses the lighter CRT Consumer S-Video filter; CRT 2 uses CRT Royale.
 Both use flat screens, with scanlines aligned to the screen.
 
-During a game, press **View / Select** on a controller or **F1** on Windows
-to open the in-game iOX menu. It pauses the game and gives access to **Display**
-and **Control** settings. Use View / Select again to resume or choose **Exit to iOX** to return
-to the launcher. The menu is available with LiveWidgets turned off.
+During a game, press **View / Select** on a controller, **F1** on a keyboard
+or **Back** on Android to open the iOX menu. Choose **RESUME** or press the
+same button again to continue. **Display** and **Control** change settings,
+and **Exit to iOX** returns to the launcher. The menu also works without LiveWidgets.
+
+On Android with a keyboard, use WASD or the arrows to move and IJKL for the
+right stick. Q/E act as triggers, R/T as shoulders and Z/X/C/V as the south,
+east, west and north buttons. Space and Enter also act as the south button.
+P is Start. A physical controller takes priority. Use a gamepad for full TV controls.
 
 In the collection, choose **Suspend and Exit** during active play to keep one
 suspended run for that game across app restarts. The next time you launch that

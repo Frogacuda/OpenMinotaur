@@ -556,7 +556,7 @@ std::string Launcher::footerStatus() const {
     if (readingIssue()) {
         const auto &directions = prompts_.pageDirections;
         return (directions.empty() ? std::string("LEFT/RIGHT") : directions) + ": PAGE   " +
-               prompts_.select + ": ZOOM   " + back;
+               prompts_.select + (focus() == 0 ? ": SHELF   " : ": ZOOM   ") + back;
     }
     if (readingAbout() && focus() == iox::about::body)
         status = (scroll.empty() ? std::string("UP/DOWN") : scroll) + ": SCROLL   " + back;

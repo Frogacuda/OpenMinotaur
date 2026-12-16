@@ -6,6 +6,7 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.InputDevice;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -15,6 +16,40 @@ import org.libsdl.app.SDLActivity;
 
 /** The app's only activity: SDL's activity, which loads libSDL3.so and libmain.so. */
 public class MinotaurActivity extends SDLActivity {
+    private Runnable unregisterSystemBack;
+
+    // Some navigation bars deliver an Activity callback without sending SDL a key event.
+    // Forward the completed action through the same input path as a physical Back key.
+    private void sendGameBack() {
+        if (mBrokenLibraries || mSDLThread == null || isFinishing()) return;
+        onNativeKeyDown(KeyEvent.KEYCODE_BACK);
+        onNativeKeyUp(KeyEvent.KEYCODE_BACK);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        sendGameBack();
+    }
+
+    @android.annotation.TargetApi(33)
+    private void registerSystemBack() {
+        android.window.OnBackInvokedDispatcher dispatcher = getOnBackInvokedDispatcher();
+        android.window.OnBackInvokedCallback callback = this::sendGameBack;
+        dispatcher.registerOnBackInvokedCallback(
+            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+        unregisterSystemBack = () -> dispatcher.unregisterOnBackInvokedCallback(callback);
+    }
+
+    private boolean isDesktop() {
+        PackageManager pm = getPackageManager();
+        return pm.hasSystemFeature("android.hardware.type.pc");
+    }
+
+    public boolean hasDesktopKeyboard() {
+        return isDesktop() || getResources().getConfiguration().keyboard == Configuration.KEYBOARD_QWERTY;
+    }
+
     // Touchscreen devices default to Native unless launched landscape with a pad.
     // TVs, desktop-class devices and other specialized UI modes retain Horizontal.
     public boolean usesPortableDisplayDefaults() {
@@ -22,7 +57,7 @@ public class MinotaurActivity extends SDLActivity {
         PackageManager pm = getPackageManager();
         boolean mobile = (type == Configuration.UI_MODE_TYPE_NORMAL || type == Configuration.UI_MODE_TYPE_UNDEFINED)
             && pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
-            && !pm.hasSystemFeature("android.hardware.type.pc");
+            && !isDesktop();
         if (!mobile) return false;
         if (getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
             for (int id : InputDevice.getDeviceIds()) {
@@ -56,7 +91,14 @@ public class MinotaurActivity extends SDLActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= 33 && !mBrokenLibraries) registerSystemBack();
         applyImmersiveMode();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (unregisterSystemBack != null) unregisterSystemBack.run();
+        super.onDestroy();
     }
 
     @Override

@@ -291,6 +291,7 @@ struct Renderer::Impl {
     std::vector<GLuint> atlasPages;
     int atlasX = 0, atlasY = 0, atlasRowHeight = 0;
     int cacheW = 0, cacheH = 0;
+    float beamLimitScale = 1.f;
     std::map<std::string, RasterTile> tiles;
     std::set<std::string> warmedFonts;
     bool cacheDraw = false;
@@ -465,6 +466,9 @@ struct Renderer::Impl {
             }
         vectors::BeamStyle style;
         style.width = 1.4f * styleAppearance.widthScale * widthScale;
+        // stroke() already includes the widget transform. Scale only the
+        // screen-space limits so compact lettering doesn't hit a fixed floor.
+        style.limitScale = beamLimitScale;
         style.intensity = styleAppearance.brightness;
         style.halo = styleAppearance.halo;
         style.spread = styleAppearance.spread;
@@ -1040,13 +1044,15 @@ void Renderer::renderFrame(const Frame &frame, const RenderTarget &target, bool 
     i.nativeH = int(turns % 2 ? target.viewport.width : target.viewport.height);
     i.cacheDraw = cached;
     i.warmOnly = warm;
-    if (cached && (i.cacheW != i.nativeW || i.cacheH != i.nativeH)) {
+    if (cached && (i.cacheW != i.nativeW || i.cacheH != i.nativeH ||
+                   i.beamLimitScale != target.beamLimitScale)) {
         i.releaseAtlas();
         i.releaseRadials();
         i.cacheW = i.nativeW;
         i.cacheH = i.nativeH;
         i.atlasSize = i.nativeH > 900 ? 2048 : 1024;
     }
+    i.beamLimitScale = target.beamLimitScale;
     glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer);
     glViewport(int(target.viewport.x),
                target.height - int(target.viewport.y + target.viewport.height),

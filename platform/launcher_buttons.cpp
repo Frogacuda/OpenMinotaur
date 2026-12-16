@@ -10,8 +10,9 @@ void Launcher::drawTabFill(const MenuRect &r, bool selected, bool gloss) {
 }
 void Launcher::recessedButton(const MenuRect &back, const std::string &label, bool selected,
                               bool arrow, bool brown) {
-    selected = selected && menuFocusVisible();
-    const bool infostand = page() == Page::About || readingAbout();
+    const bool infostand = !arrow && (page() == Page::About || readingAbout());
+    if (!arrow)
+        selected = selected && menuFocusVisible();
     if (infostand && selected)
         selectionGlow(back);
     const Colour white{1, 1, 1};
@@ -62,19 +63,16 @@ void Launcher::recessedButton(const MenuRect &back, const std::string &label, bo
         return;
     }
     const auto theme = [&](Colour blue, Colour earth) { return brown ? earth : blue; };
-    MenuRect face = back;
-    if (!infostand) {
-        pointed({back.x, back.y + 1, back.w, back.h}, theme({.83f, .89f, .95f}, {.65f, .48f, .34f}),
+    pointed({back.x, back.y + 1, back.w, back.h}, theme({.83f, .89f, .95f}, {.65f, .48f, .34f}),
                 theme({.83f, .89f, .95f}, {.65f, .48f, .34f}), false);
-        pointed(back, theme({.20f, .29f, .42f}, {.13f, .075f, .045f}),
+    pointed(back, theme({.20f, .29f, .42f}, {.13f, .075f, .045f}),
                 theme({.30f, .40f, .54f}, {.29f, .17f, .105f}), false);
-        face = {back.x + 1, back.y + 1, back.w - 2, back.h - 2};
-    }
+    const MenuRect face{back.x + 1, back.y + 1, back.w - 2, back.h - 2};
     pointed(face,
             theme({.36f, .49f, .66f}, {.34f, .22f, .145f}),
             theme({.28f, .42f, .61f}, {.23f, .13f, .075f}), true);
-    if (selected && !infostand)
-        pointed({back.x + 1, back.y + 1, back.w - 2, back.h - 2},
+    if (selected)
+        pointed(face,
                 theme({.05f, .48f, 1.f, focusPulse()}, {.84f, .53f, .24f, focusPulse()}),
                 theme({.03f, .28f, .85f, focusPulse()}, {.60f, .33f, .13f, focusPulse()}), true);
     text(label, back.cx() + 4, back.cy() - 8.6f, 16,

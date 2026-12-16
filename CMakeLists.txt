@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(OpenMinotaur VERSION 1.0.1 LANGUAGES C CXX)
+project(OpenMinotaur VERSION 1.0.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,6 +9,11 @@ include(cmake/ProjectPolicy.cmake)
 include(cmake/GameOptions.cmake)
 include(cmake/BakedAssets.cmake)
 
+
+if(ANDROID AND ANDROID_ABI STREQUAL "armeabi-v7a")
+    # NDK r27's flexible page size option only aligns the 64-bit targets.
+    add_link_options("LINKER:-z,max-page-size=16384")
+endif()
 
 # SDL3: a source checkout (-DSDL3_SOURCE_DIR=..., or third_party/SDL3 if
 # present), else an installed package.

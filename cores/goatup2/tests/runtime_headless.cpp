@@ -71,7 +71,7 @@ void suspendedActorGraph() {
     w->working[54 * 100 + 49] = 0;
     w->explode(*w->goat, 8);
     w->showScore(*w->goat, 150, 3, 3, 0);
-    StageParticleBirth particle;
+    StageParticleBirth particle{};
     particle.colourRamp = headbuttColourRamp();
     particle.phase = .25f;
     particle.phaseRate = .0625f;
@@ -1327,6 +1327,17 @@ void fullCampaignCompletionAndGameOver() {
         }
     }
     CHECK(session.phase() == StageSession::Phase::GameComplete && session.nextOrdinal() == 19);
+    CHECK(session.completedFromFirstLevel());
+    auto lastOnly = arena();
+    StageSession shortcut;
+    Bank shortcutBank = bank;
+    shortcut.setBank(shortcutBank);
+    shortcut.beginRun(*lastOnly, 19);
+    lastOnly->stageIndex = 19;
+    lastOnly->exitFadeTicks = 51;
+    lastOnly->sceneFade = .09f;
+    shortcut.prepareOuterFrame(*lastOnly, hud, 0);
+    CHECK(shortcut.phase() == StageSession::Phase::GameComplete && !shortcut.completedFromFirstLevel());
     CHECK(session.livesBonus() == 180000 && w->stageTotal == 180100 && w->lives == 9);
     CHECK(bank.pur == 180100 && bank.tim == 2000 && bank.fur == 19 &&
           bank.stages[19].highScore == 180005);

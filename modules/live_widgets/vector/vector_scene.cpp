@@ -220,7 +220,8 @@ const std::vector<Vertex> &BeamMesh::build(const std::vector<Stroke> &strokes, d
         !std::isfinite(style.spread) || !std::isfinite(style.persistenceMs) ||
         !std::isfinite(style.colour) || !std::isfinite(style.intensity) ||
         !std::isfinite(style.halo) || !std::isfinite(style.whiteHot) || style.width <= 0 ||
-        style.intensity < 0 || style.halo < 0 || style.spread < 1 || style.spread > 8)
+        style.intensity < 0 || style.halo < 0 || style.spread < 1 || style.spread > 8 ||
+        !(style.limitScale > 0 && style.limitScale <= 1))
         throw std::runtime_error("Invalid vector view/style");
     if (time < lastTime_)
         reset();
@@ -281,7 +282,8 @@ void BeamMesh::append(const std::vector<Stroke> &strokes, float weight, int widt
             throw std::runtime_error("Non-finite vector mesh");
         float dx = b.x - a.x, dy = b.y - a.y, length = std::sqrt(dx * dx + dy * dy),
               nx = length > 1.e-6f ? dx / length : 1, ny = length > 1.e-6f ? dy / length : 0;
-        float beam = std::clamp(style.width * stroke.width * scale, .35f, 16.f),
+        float beam = std::clamp(style.width * stroke.width * scale, .35f * style.limitScale,
+                                16.f * style.limitScale),
               radius = std::min(
                   64.f,
                   std::max(2.f,

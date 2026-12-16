@@ -160,9 +160,12 @@ void persistentRun(App &app, const std::string &id, const std::string &phase) {
 #endif
         REQUIRE(startGame(app, id));
         toggleGameMenu(app);
+        REQUIRE(app.gameMenu.selected() == InGameMenu::Action::Resume);
         app.gameMenu.move(-1);
         REQUIRE(app.gameMenu.selected() == InGameMenu::Action::Exit);
-        gameMenuAction(app, InGameMenu::Action::Resume);
+        REQUIRE(app.gameMenu.touch(.5, .292, 1280, 720) == InGameMenu::Action::Resume);
+        gameMenuAction(app, app.gameMenu.selected());
+        REQUIRE(!inGameMenu(app));
 
         if (id != "gridrunner-classic") {
             app.display.beginFrame();
@@ -300,11 +303,14 @@ void persistentRun(App &app, const std::string &id, const std::string &phase) {
         REQUIRE(glGetError() == GL_NO_ERROR);
         const auto tapRow = [&](int row) {
             const double scale = std::min(width, height) / 1000.;
-            const double y = .5 + (-150 + row * 104 + 46) * scale / height;
+            const double y = .5 + (row - 2) * 104 * scale / height;
             return app.gameMenu.touch(.5, y, width, height);
         };
-        REQUIRE(tapRow(3) == InGameMenu::Action::Exit);
-        REQUIRE(tapRow(2) == InGameMenu::Action::Suspend);
+        REQUIRE(tapRow(0) == InGameMenu::Action::Resume);
+        REQUIRE(tapRow(1) == InGameMenu::Action::Display);
+        REQUIRE(tapRow(2) == InGameMenu::Action::Control);
+        REQUIRE(tapRow(4) == InGameMenu::Action::Exit);
+        REQUIRE(tapRow(3) == InGameMenu::Action::Suspend);
 
         // A write failure must leave the run and the previous slot usable.
         REQUIRE(slots.save(id, {42}));

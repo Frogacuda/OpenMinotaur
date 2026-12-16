@@ -511,48 +511,60 @@ std::optional<OverlayLayout> overlayLayout(WidgetGame game, unsigned framebuffer
         {framebuffer, width, height, {0, 0, double(width), double(height)}, gameplay},
         game,
         0};
+    // In the game's own orientation, keep the same two 2/9 rails as a
+    // 4:3 game on 16:9. A 3:2 game therefore uses up to 35:18 of the screen.
+    const bool aligned = landscapeGame == (width > height);
+    const int shortSide = std::min(width, height);
+    const int longSide = std::max(width, height);
+    const int gameLength = landscapeGame ? gameplayWidth : gameplayHeight;
+    const bool phone = aligned && std::abs(gameLength - shortSide * 1.5) <= 1.;
+    const double canvas = shortSide * (phone ? 35. / 18. : 16. / 9.);
+    const double edge = std::max(0., (longSide - canvas) / 2.);
+    // At 16:9 a phone rail is 5/8 normal width. Allow for pixel rounding.
+    const double minScale = phone ? .60 : (landscapeGame ? .70 : .80);
+    const auto fitted = [&](double minimum) -> std::optional<OverlayLayout> {
+        if (layout.scale < minimum)
+            return {};
+        layout.target.beamLimitScale = float(std::min(1., layout.scale));
+        return layout;
+    };
     if (narrowRail) {
         layout.portrait = width < height;
         const bool portrait = layout.portrait;
         const double units = std::min(width, height) / 720.;
-        const double edge = std::max(0., (std::max(width, height) - units * 1280.) / 2.);
         layout.portraitInset = layout.landscapeInset = edge / units;
         const double rail = portrait ? y : std::min(x, width - x - gameplayWidth);
         const double portraitHeight = game == WidgetGame::Deflex ? 278. : 240.;
         layout.scale = std::min(1., (rail - edge) / (units * (portrait ? portraitHeight : 160.)));
-        return layout.scale >= .7 ? std::optional<OverlayLayout>{layout} : std::nullopt;
+        return fitted(minScale);
     }
     if (width < height) {
         const double units = width / 1000.;
-        const double edge = std::max(0., (height - width * 16. / 9.) / 2.);
         const double rail = std::min(y - edge, height - edge - y - gameplayHeight);
         const double requiredRail = game == WidgetGame::Minotron     ? 398.
                                     : game == WidgetGame::Gridrunner ? 219.
                                     : game == WidgetGame::GoatUp2    ? 160.
                                                                      : 220.;
         layout.scale = std::min(1., rail / (units * requiredRail));
-        if (layout.scale < (game == WidgetGame::Minotron ? .70 : .8))
+        if (layout.scale <= 0)
             return {};
         layout.portrait = true;
         layout.portraitInset = edge / units;
         layout.portraitRail = rail / (units * layout.scale);
         if (game == WidgetGame::Gridrunner)
             layout.portraitInset += 15 * layout.scale;
-        return layout;
+        return fitted(minScale);
     }
     const double units = height / 1000.;
-    const double edge = std::max(0., (width - height * 16. / 9.) / 2.);
     const double rail = std::min(x - edge, width - edge - x - gameplayWidth);
     layout.landscapeInset = edge / units;
     if (game == WidgetGame::Minotron) {
         layout.scale = std::min(1., rail / (units * 222.));
-        return layout.scale >= .60 ? std::optional<OverlayLayout>{layout} : std::nullopt;
+        return fitted(.60);
     }
     layout.scale = game == WidgetGame::Gridrunner ? std::min(1.16, (rail / units - 44) / 304)
                                                   : std::min(1., (rail / units - 44) / 410);
-    if (layout.scale < .55)
-        return {};
-    return layout;
+    return fitted(.55);
 }
 } // namespace
 

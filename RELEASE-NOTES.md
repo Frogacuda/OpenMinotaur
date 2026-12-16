@@ -1,3 +1,19 @@
+# Unreleased
+
+- Choose RESUME in the in-game iOX menu. Android Back opens the menu during play and closes it on a second press.
+- Infostand has inset Back and Shelf buttons. Press Up while reading to select Shelf and Down to return to the page.
+- LiveWidgets fit the available space around 3:2 and 2:3 games and scale their strokes with the lettering.
+- The local Achievements notebook shows points and five new Goat Up 2 campaign awards.
+- Android adds TV launcher artwork and keyboard controls. Suspended runs stay on the device.
+
+# Version 1.0.3
+
+- Desktop fullscreen now chooses the closest supported resolution when the saved mode is unavailable. The resolution list follows the active display.
+
+# Version 1.0.2
+
+- Fixed held touch and controller input carrying into Five a Day menus, including day selection.
+
 # Version 1.0.1
 
 - Gridrunner responds to a held controller stick as soon as the next grid starts.

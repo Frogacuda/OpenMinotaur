@@ -19,6 +19,7 @@ class BankStorage {
     bool saveEdited(int slot, const std::vector<uint8_t> &encoded, std::string &error);
     bool saveNamed(const std::string &name, const std::vector<uint8_t> &, std::string &);
     bool loadTouchMode(int &mode, std::string &error, bool *tilt = nullptr);
+    static bool sameCampaign(const Bank &, const Bank &);
     bool saveTouchMode(int mode, std::string &error, bool tilt = false);
     static bool encodeRecords(const std::vector<uint8_t> &source, const Bank &records,
                               std::vector<uint8_t> &encoded, std::string &error);

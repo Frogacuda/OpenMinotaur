@@ -8,6 +8,7 @@ struct RenderTarget {
     int width = 1280, height = 720;
     Rect viewport{0, 0, 1280, 720}, gameplay{};
     int turns = 0;
+    float beamLimitScale = 1.f;
 };
 struct RenderStatistics {
     size_t draws = 0, triangles = 0, strokes = 0, uploads = 0, textLayouts = 0, dropped = 0;

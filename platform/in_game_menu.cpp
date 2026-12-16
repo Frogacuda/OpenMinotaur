@@ -10,17 +10,18 @@ namespace mino {
 namespace {
 using namespace neon::widgets;
 constexpr int panelWidth = 600, rowHeight = 92, rowGap = 104;
-constexpr int firstRow = -150, firstResumeRow = -54;
+constexpr int firstRow = -150 - rowGap, firstResumeRow = -54;
 struct MenuChoice {
     const char *label;
     InGameMenu::Action action;
 };
-constexpr MenuChoice choices[] = {{"Display", InGameMenu::Action::Display},
+constexpr MenuChoice choices[] = {{"RESUME", InGameMenu::Action::Resume},
+                                  {"Display", InGameMenu::Action::Display},
                                   {"Control", InGameMenu::Action::Control},
                                   {"Suspend and Exit", InGameMenu::Action::Suspend},
                                   {"Exit to iOX", InGameMenu::Action::Exit}};
-constexpr int suspendRow = 2;
-constexpr int exitRow = 3;
+constexpr int exitRow = int(std::size(choices)) - 1;
+constexpr int suspendRow = exitRow - 1;
 
 int visibleChoice(int row, bool canSuspend) {
     return row + (!canSuspend && row >= suspendRow);
@@ -71,7 +72,7 @@ Value menuDocument() {
     }
     rows.emplace_back(Value::Object{{"id", "suspend-error"},
                                     {"kind", "text"},
-                                    {"y", firstRow + 4 * rowGap + 8},
+                                    {"y", firstRow + (exitRow + 1) * rowGap + 8},
                                     {"fontSize", 25},
                                     {"font", "vectrex-menu"},
                                     {"align", "center"},

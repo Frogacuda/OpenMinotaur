@@ -213,10 +213,10 @@ struct LauncherChecks {
             l.noteGame_ = i;
             l.noteScroll_ = 0;
             l.prepareAchievements();
+            REQUIRE(!l.noteLines_.empty());
             if (i == 8)
-                REQUIRE(l.noteLines_.empty());
-            else
-                REQUIRE(!l.noteLines_.empty());
+                REQUIRE(std::count_if(l.noteLines_.begin(), l.noteLines_.end(),
+                                      [](const auto &line) { return line.first; }) == 5);
             frame(l, scratch,
                   (prefix + "achievements-" + kGameCatalog[size_t(i)].id + ".png").c_str());
         }
@@ -243,7 +243,14 @@ struct LauncherChecks {
             REQUIRE(a.id >= 0 && a.id < 10);
             ++count;
         }
-        REQUIRE(count == 79);
+        REQUIRE(count == 84);
+        for (const auto &game : kGameCatalog) {
+            int points = 0;
+            for (const auto &award : iox::achievementNotes)
+                if (std::string(award.game) == game.id)
+                    points += award.points;
+            REQUIRE(points == 200);
+        }
         l.achievementRecords_ = nullptr;
     }
     static void apps(Launcher &l, const std::filesystem::path &scratch, bool portrait) {
@@ -805,6 +812,19 @@ struct LauncherChecks {
                         row.values.end());
         }
         capture("options-borderless");
+        const auto savedResolution = settings.get("global", "fullscreen_resolution", "desktop");
+        settings.set("global", "window_mode", "exclusive");
+        settings.set("global", "fullscreen_resolution", "20000 x 16000");
+        l.configureOptions(settings, true, true, 1, {"1280 x 720", "1920 x 1080"});
+        const auto exclusiveRows = l.optionRows();
+        const auto resolution =
+            std::find_if(exclusiveRows.begin(), exclusiveRows.end(),
+                         [](const auto &r) { return r.key == "fullscreen_resolution"; });
+        REQUIRE(resolution != exclusiveRows.end() && resolution->enabled &&
+                resolution->value == "Closest available");
+        const std::vector<std::string> supported{"desktop", "1280 x 720", "1920 x 1080"};
+        REQUIRE(resolution->values == supported);
+        settings.set("global", "fullscreen_resolution", savedResolution);
         l.configureOptions(settings, false, true, 1, {});
         for (const auto &row : l.optionRows())
             REQUIRE(row.key != "window_mode" && row.key != "fullscreen_resolution");
@@ -924,6 +944,11 @@ struct LauncherChecks {
         REQUIRE(l.page() == Screen::Guide && l.aboutScreen_.guide == 1);
         l.frame(.4);
         REQUIRE(l.readingIssue() && l.issueTextures_[1][0] && !l.visibleControl(1));
+        REQUIRE(l.focus() == -1);
+        l.key(0, -1, false, false);
+        REQUIRE(l.focus() == 0);
+        l.key(0, 1, false, false);
+        REQUIRE(l.focus() == -1 && l.magazine_.current == 0);
         capture("about-manual");
         const auto fitted = l.issuePageRect();
         REQUIRE(fitted.w <= l.layout_.width + .01f && fitted.h <= rack.shelves.h + .01f);
@@ -979,7 +1004,8 @@ struct LauncherChecks {
         REQUIRE(!l.visibleControl(2));
         l.key(-1, 0, false, false);
         REQUIRE(l.magazine_.current == l.issuePageCount() - 2);
-        click(l, 0);
+        l.key(0, -1, false, false);
+        l.key(0, 0, true, false);
         REQUIRE(l.page() == Screen::About && l.focus() == AboutRackLayout::firstGame + 1);
         click(l, AboutRackLayout::firstGame);
         REQUIRE(l.readingIssue() && l.issuePageCount() == 11 && l.magazine_.current == 0);

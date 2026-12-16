@@ -39,6 +39,7 @@ struct BeamStyle {
     // Reference pixels at 720px output height. Energy is radiance, not a width.
     float width = 2.0f, intensity = 1.5f, halo = .38f, spread = 4.f, persistenceMs = 35.f;
     float colour = 0, whiteHot = .2f;
+    float limitScale = 1.f;
 };
 struct Vertex {
     float x, y, along, across, length, width, r, g, b, energy;
