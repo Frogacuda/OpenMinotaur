@@ -14,6 +14,11 @@ included here with explicit permission from the author. The project's software l
 applies to this project's original features, and does not imply broader permission on
 behalf of the original author.
 
+A retail version of OpenMinotaur is now available on the [Google Play Store](https://play.google.com/store/apps/details?id=org.minotaurport.collection). It includes
+additional online service features like achievement tracking, cloud saves, and online
+leaderboards. It supports Android, PC, and ChromeOS variants, but Linux and Apple 
+builds remain exclusive to the open-source version.
+
 There are three main components of OpenMinotaur:
 
 ### Games
