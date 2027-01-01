@@ -1,3 +1,10 @@
+# Version 1.0.9
+
+- Fixed landing on moving platforms in Goat Up 2, including all six lifts in Moon Action Miner. Restored the original collision radius for a floating enemy.
+- Updated the Five a Day cover, shelf thumbnail and Infostand icon. The About page’s Shelf button now matches the blue Settings controls.
+- Android keeps the game and touch controls clear of display cutouts, visible system bars and window captions. Improved PC detection.
+- Android builds now target SDK 36 and use Android Gradle Plugin 8.10.1. The default APK remains ARM64.
+
 # Version 1.0.4
 
 - Choose RESUME in the in-game iOX menu. Android Back opens the menu during play and closes it on a second press.

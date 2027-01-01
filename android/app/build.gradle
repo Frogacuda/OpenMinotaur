@@ -63,7 +63,7 @@ tasks.configureEach {
 
 android {
     namespace = "org.minotaurport.collection"
-    compileSdk 35
+    compileSdk 36
     ndkVersion "27.2.12479018"
 
     if (standaloneGame) {
@@ -79,9 +79,9 @@ android {
         manifestPlaceholders = [appLabel: standaloneGame ? standaloneTitles[standaloneGame] : '@string/app_name',
             appIcon: standaloneGame ? '@drawable/standalone_icon' : '@drawable/ic_launcher']
         minSdk 24
-        targetSdk 35
-        versionCode providers.gradleProperty('appVersionCode').getOrElse('221').toInteger()
-        versionName providers.gradleProperty('appVersionName').getOrElse('1.0.4')
+        targetSdk 36
+        versionCode providers.gradleProperty('appVersionCode').getOrElse('237').toInteger()
+        versionName providers.gradleProperty('appVersionName').getOrElse('1.0.9')
         externalNativeBuild {
             cmake {
                 arguments "-DANDROID_STL=c++_static", "-DMINO_STANDALONE_GAME=${standaloneGame}",

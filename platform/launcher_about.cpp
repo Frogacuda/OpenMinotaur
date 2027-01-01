@@ -86,7 +86,8 @@ void Launcher::drawAboutChrome() {
     text(title, about.header.cx() - .3f, panel.y + 9.8f, 22, {1, 1, 1, .35f}, true, true);
     text(title, about.header.cx(), panel.y + 9, 22, {.96f, .97f, .99f}, true, true);
     const int backItem = guide ? aboutButtonCount() - 1 : iox::about::back;
-    recessedButton(about.back, "Shelf", focused(backItem) || (touching_ && pressedItem_ == backItem), true, true);
+    recessedButton(about.back, "Shelf", focused(backItem) || (touching_ && pressedItem_ == backItem),
+                   true);
 }
 
 unsigned Launcher::aboutWood() {

@@ -1005,9 +1005,10 @@ void platformRidingAndEnemyProjectiles() {
     goat.stagePosition = {0, -.02};
     goat.worldPosition = {0, -.02};
     goat.resting = false;
+    goat.heldJumpFinished = false;
     platform.hitBy(&goat);
     CHECK(!goat.riding && !platform.riderAttached);
-    goat.resting = true;
+    goat.heldJumpFinished = true;
     platform.hitBy(&goat);
     CHECK(goat.riding == &platform && platform.riderAttached && goat.stagePosition.y == -.04 &&
           goat.velocity.y == 0);
@@ -1025,6 +1026,7 @@ void platformRidingAndEnemyProjectiles() {
     goat.run();
     CHECK(!goat.riding && !platform.riderAttached);
     goat.resting = true;
+    goat.heldJumpFinished = true;
     goat.stagePosition = {0, 0};
     goat.worldPosition = {0, 0};
     platform.hitBy(&goat);

@@ -3,15 +3,15 @@
   "assets": [
     {
       "file": "platform/ui_assets/infostand_icon.png",
-      "bytes": 335671,
-      "sha256": "8343727dad8bb2cc8928eae1f655cc8ec3b9f04d01cdd356c92b1dc9414a9f58",
+      "bytes": 327656,
+      "sha256": "ad2f05fbce59ab0f7c335c38d56b488f0e98409f1563fa0dc3cc0d2cbc8c00d6",
       "consumer": "platform/ui_assets.cpp",
       "symbol": "kInfostandIcon"
     },
     {
       "file": "platform/ui_assets/infostand_shelf_covers.jpg",
-      "bytes": 256928,
-      "sha256": "9d105fdaf965229193b8bd868a35bf102665cecc564ca4efe8d74a87fff394ee",
+      "bytes": 244820,
+      "sha256": "63a249d4ff3264a063c52f706145acbfd2ae2c74a0de69e2c4713d0cd2ef138d",
       "consumer": "platform/ui_assets.cpp",
       "symbol": "kInfostandShelfCovers"
     },

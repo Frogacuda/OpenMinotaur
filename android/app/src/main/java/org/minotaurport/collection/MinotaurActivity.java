@@ -43,7 +43,8 @@ public class MinotaurActivity extends SDLActivity {
 
     private boolean isDesktop() {
         PackageManager pm = getPackageManager();
-        return pm.hasSystemFeature("android.hardware.type.pc");
+        return pm.hasSystemFeature("com.google.android.play.feature.HPE_EXPERIENCE")
+            || pm.hasSystemFeature("android.hardware.type.pc");
     }
 
     public boolean hasDesktopKeyboard() {
@@ -91,6 +92,7 @@ public class MinotaurActivity extends SDLActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!mBrokenLibraries && mLayout != null) GameInsets.install(mLayout);
         if (Build.VERSION.SDK_INT >= 33 && !mBrokenLibraries) registerSystemBack();
         applyImmersiveMode();
     }
@@ -117,6 +119,7 @@ public class MinotaurActivity extends SDLActivity {
     public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
         applyImmersiveMode();
+        if (mLayout != null) mLayout.requestApplyInsets();
     }
 
     @Override

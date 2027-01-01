@@ -74,6 +74,81 @@ void contacts(const std::filesystem::path &root) {
                 line);
     });
 }
+void liftContacts(const std::filesystem::path &root) {
+    rows(root / "original-lift-contacts.tsv", 48, [](auto &row, const auto &line) {
+        int kind, variant, mode, direction;
+        bool occupied;
+        auto w = arena();
+        auto &g = *w->goat;
+        row >> kind >> variant >> mode >> g.resting >> g.heldJumpFinished >> direction >>
+            g.stagePosition.y >> g.worldPosition.y >> occupied;
+        EnemyActor actor(*w, {0, 0}, kind, variant);
+        if (mode == 88 && actor.behavior == 8)
+            actor.behavior = 88;
+        if (mode != actor.behavior)
+            throw std::runtime_error("Unexpected actor mode: " + line);
+        actor.launchCooldown = 5; // Isolate contact decisions from launch effects.
+        g.gravity *= direction;
+        g.velocity.y = .005;
+        g.riding = occupied ? &actor : nullptr;
+        actor.riderAttached = occupied;
+        actor.hitBy(&g);
+        compare(row, {g.riding == &actor, actor.riderAttached}, line);
+        double y, vy;
+        if (!(row >> y >> vy) || g.stagePosition.y != y || g.velocity.y != vy)
+            throw std::runtime_error("Original contact motion mismatch: " + line);
+        compare(row, {uint32_t(g.forcedJumpTicks), uint32_t(actor.freezeTicks)}, line);
+    });
+}
+void actorContacts(const std::filesystem::path &root) {
+    rows(root / "original-actor-contacts.tsv", 81, [](auto &row, const auto &line) {
+        auto w = arena();
+        auto &g = *w->goat;
+        std::string kind;
+        int variant, state;
+        bool inverted, ready, resting;
+        if (!(row >> kind >> variant >> state >> g.state >> inverted >> ready >> g.readyForContacts >>
+              resting >> g.invulnerability))
+            throw std::runtime_error("Malformed contact inputs: " + line);
+        if (inverted)
+            g.gravity = -g.gravity;
+        // Opposite values expose accidental reads from the wrong participant.
+        g.resting = !resting;
+        const neon::vec2d origin{0, 0};
+        std::unique_ptr<StageActor> actor;
+        if (kind == "kid")
+            actor = std::make_unique<KidActor>(*w, w->allocation, origin, false, w->spriteScale(19));
+        else if (kind == "exit")
+            actor = std::make_unique<ExitActor>(*w, w->allocation, origin);
+        else if (kind == "fruit")
+            actor = std::make_unique<DroppedFruitActor>(g);
+        else if (kind == "grass")
+            actor = std::make_unique<GrassBonusActor>(*w, w->allocation, 50, 50, 4);
+        else if (kind == "device") {
+            actor = std::make_unique<DeviceActor>(*w, origin, variant, 7);
+            if (variant == 2 || variant == 3) {
+                auto *dest = new DeviceActor(*w, {.25, 0}, 5 - variant, 8);
+                dest->worldPosition = dest->stagePosition;
+                w->contactObjects = dest;
+            }
+        } else if (kind == "shot")
+            actor = std::make_unique<EnemyShotActor>(g);
+        else if (kind == "barrel")
+            actor = std::make_unique<CannonballActor>(g);
+        else
+            throw std::runtime_error("Unknown actor: " + line);
+        actor->readyForContacts = ready;
+        actor->resting = resting;
+        auto *grass = dynamic_cast<GrassBonusActor *>(actor.get());
+        auto &phase = grass ? grass->bonusState : actor->headbuttState;
+        phase = state;
+        actor->hitBy(&g);
+        compare(row, {uint32_t(phase), uint32_t(g.state), uint32_t(g.followingCount),
+                      uint32_t(g.gravity < 0 ? -1 : 1), uint32_t(g.checkpoints.cursor),
+                      g.stagePosition.x == .25, uint32_t(actor->freezeTicks), actor->dead,
+                      bits(g.hunger), g.hazard}, line);
+    });
+}
 void damage(const std::filesystem::path &root) {
     rows(root / "original-enemy-damage.tsv", 128, [](auto &row, const auto &line) {
         float health, power;
@@ -387,6 +462,8 @@ int main(int argc, char **argv) {
         if (argc != 2)
             throw std::runtime_error("Pass the fixture directory");
         contacts(argv[1]);
+        liftContacts(argv[1]);
+        actorContacts(argv[1]);
         damage(argv[1]);
         pickups(argv[1]);
         playerTraces(argv[1]);

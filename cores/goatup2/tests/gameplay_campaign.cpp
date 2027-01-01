@@ -45,6 +45,7 @@ int main(int argc, char **argv) {
             trace.precision(17);
         }
         size_t frames = 0, deaths = 0, restarts = 0, farts = 0, fruit = 0, exits = 0;
+        size_t lifts = 0;
         std::set<std::pair<int, int>> variants;
         for (int bankIndex = 0; bankIndex < 4; ++bankIndex) {
             std::ifstream in(assets / ("DEFAULT_" + std::to_string(bankIndex)), std::ios::binary);
@@ -55,6 +56,41 @@ int main(int argc, char **argv) {
             for (int level = 0; level < 20; ++level) {
                 const auto &stage = bank.stages[size_t(level)];
                 require(stage.seed != 0, "Unexpected empty shipped stage");
+                // Drop onto each shipped lift using real terrain, sprite scales and contacts.
+                for (const auto &o : stage.objects) {
+                    if (o.type != 8 || ((o.variant & 255) != 9 && (o.variant & 255) != 10))
+                        continue;
+                    auto loaded = loadOriginalStage(stage, level, resources, {0, 0, 0, false, 0},
+                                                    {0, 0, 0, 8, true}, bankIndex == 0);
+                    auto &w = *loaded.world;
+                    auto &g = *w.goat;
+                    for (auto *a = w.enemies; a; a = a->next) {
+                        auto *e = dynamic_cast<EnemyActor *>(a);
+                        if (!e || e->patroller || e->behavior != 13 ||
+                            e->stagePosition.x != o.x || e->stagePosition.y != o.y)
+                            continue;
+                        g.zoom = 0;
+                        g.resting = false;
+                        g.stagePosition = e->stagePosition;
+                        g.stagePosition.y -= .05;
+                        g.velocity.y = .009;
+                        w.preparePresentation();
+                        for (int i = 0; i < 6; ++i)
+                            w.runLocomotion(0, 0, i, i);
+                        if (g.riding != e || !e->riderAttached)
+                            throw std::runtime_error("Missed lift in bank " + std::to_string(bankIndex) +
+                                                     " level " + std::to_string(level + 1));
+                        const auto before = g.stagePosition;
+                        const auto speed = e->velocity;
+                        w.runLocomotion(0, 0, 6, 6);
+                        require(g.riding == e && (g.stagePosition - before - speed).length() < 1.e-10,
+                                "Lift failed to carry its rider");
+                        w.runLocomotion(0, 1, 7, 7);
+                        require(!g.riding && !e->riderAttached && g.velocity.y < 0,
+                                "Could not jump off lift");
+                        ++lifts;
+                    }
+                }
                 for (int route = 0; route < 2; ++route) {
                     auto loaded = loadOriginalStage(stage, level, resources, {0, 0, 0, false, 0},
                                                     {0, 0, 0, 8, true}, bankIndex == 0);
@@ -119,7 +155,8 @@ int main(int argc, char **argv) {
         }
         require(frames == 144000 && deaths > 0 && restarts > 0 && farts > 0 && fruit > 0,
                 "Campaign scripts did not exercise the required live paths");
-        std::cout << "80 stages, 160 scripted routes, " << frames << " frames; " << variants.size()
+        require(lifts == 10, "Expected ten campaign lifts");
+        std::cout << "80 stages, 10 lifts, 160 scripted routes, " << frames << " frames; " << variants.size()
                   << " placed object variants; deaths=" << deaths << " restarts=" << restarts
                   << " farts=" << farts << " fruit=" << fruit << " exits=" << exits << '\n';
         return 0;

@@ -352,7 +352,10 @@ void EnemyActor::run() {
 }
 void EnemyActor::hitBy(StageActor *other) {
     if (!patroller) {
-        if (!other || (other->stagePosition - stagePosition).length() > double(radius * .8f))
+        // 0x5d11a uses +72bc. Only mode 8 overrides .8 with 1 at 0x55c46,
+        // retaining that multiplier when it switches to return mode 88.
+        const float contactRadius = (behavior == 8 || behavior == 88) ? radius : radius * .8f;
+        if (!other || (other->stagePosition - stagePosition).length() > double(contactRadius))
             return;
         if (behavior == 13) {
             if (other->category != 1)
@@ -362,7 +365,8 @@ void EnemyActor::hitBy(StageActor *other) {
             if (riderAttached) {
                 if (distance < .01)
                     goat.stagePosition.y = stagePosition.y + double(sign(goat.gravity)) * (-.04);
-            } else if (distance < .08 && !goat.riding && goat.resting) {
+            // 0x5daee reads +7820 (jump hold finished), not +256 (on terrain).
+            } else if (distance < .08 && !goat.riding && goat.heldJumpFinished) {
                 goat.riding = this;
                 goat.velocity.y = 0;
                 goat.stagePosition.y = stagePosition.y + double(sign(goat.gravity)) * (-.04);
