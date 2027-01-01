@@ -1,5 +1,7 @@
 # Each executable links one game family and the original engine dependencies.
 set(_games minotron minorescue goatup minos gridrunner gridrunner-classic fiveaday superoxwars deflex goatup2)
+set(_titles "Minotron 2112" "Minotaur Rescue" "Goat Up" "Caverns of Minos" "Gridrunner"
+    "Gridrunner Classic" "Five a Day" "Super Ox Wars" "Deflex" "Goat Up 2")
 set(_entries kMinotronCore kMinoRescueCore kGoatUpCore kMinosCore kGridrunnerCore kGridrunnerClassicCore kFiveADayCore kSuperOxWarsCore kDeflexCore kGoatUp2Core)
 set(_targets mino_core_minotron mino_core_minorescue mino_core_goatup mino_core_minos mino_core_gridrunner mino_core_gridrunner mino_core_fiveaday mino_core_superoxwars mino_core_deflex mino_core_goatup2)
 if(MINO_STANDALONE_GAME STREQUAL "all")
@@ -66,6 +68,10 @@ foreach(_game IN LISTS _selected)
         add_executable(${_app} ${_shell})
         if(WIN32)
             set_target_properties(${_app} PROPERTIES WIN32_EXECUTABLE TRUE)
+        endif()
+        if(MINO_DESKTOP_PACKAGE)
+            list(GET _titles ${_index} _title)
+            mino_install_desktop_app(${_app} "${_title}")
         endif()
     endif()
     mino_configure_standalone_shell(${_app} "${_game}" ${_entry} ${_core})
